@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>今日のダッシュボード</title>
+<meta name="claude:search" content="開いた瞬間の1画面に、次の予定までの時間、天気、最優先のタスク3つ、習慣、試験までの日数をまとめたダッシュボード。下にスクロールすると1日の時間軸と残りのタスクが見られる。白とグレーに青1色のミニマルな見た目。デイリープランナー、ToDoリスト、習慣トラッカー。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1c1c1e,#f5f5f7);--sub:light-dark(#5f5f66,#a5a5ad);--line:light-dark(#dcdce1,#38383b);--fill:light-dark(#ececf1,#2c2c2f);--ac:light-dark(#0064d2,#4da3ff);--tint:light-dark(#e5f0fd,#12304f);--on:light-dark(#fff,#00213f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,p,ul{margin:0;padding:0}ul{list-style:none}h2{font-size:17px;font-weight:600}
+button,input{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.card{background:var(--card);border-radius:20px;padding:16px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.txt{color:var(--ac);min-height:44px;padding:0 6px;font-weight:500}
+.sub{color:var(--sub);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:1240px;margin:auto;padding:14px 20px 40px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"top top" "next wx" "pri later" "habit habit" "more more" "task plan" "wxd plan" "foot foot";grid-template-rows:auto auto auto auto auto auto 1fr auto}
+.top{grid-area:top;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 28px;align-items:center;padding:0 4px}
+h1{font-size:36px;line-height:1.05;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+h1 small{display:block;font-size:15px;font-weight:500;color:var(--sub);letter-spacing:0;margin-bottom:3px}
+#wa,#wm,#sum{word-break:keep-all;overflow-wrap:anywhere}#sum b{color:var(--ac)}#sum{font-size:15px;color:var(--sub);line-height:1.4}
+#exam{text-align:right;min-height:44px;line-height:1.25;font-size:14px;color:var(--sub)}#exam b{display:block;font-size:22px;color:var(--ink)}
+.more{grid-area:more;font-size:20px;margin-top:14px;padding:0 4px}
+@media(max-width:700px){main{padding:10px 12px 32px;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"top top" "next wx" "pri pri" "habit habit" "later later" "more more" "plan plan" "task task" "wxd wxd" "foot foot";grid-template-rows:none}.top{grid-template-columns:minmax(0,1fr) auto}h1{font-size:32px}#sum{grid-column:1/-1;order:3;font-size:14px}.card{padding:12px 14px}}
+</style>
+<main>
+<header class="top"><h1><small id="dow"></small><span id="date"></span></h1><p id="sum"></p><button id="exam"></button></header>
+
+<style>
+.next{grid-area:next;background:var(--ac);color:var(--on);display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:left;width:100%}
+.next b{display:block;font-size:clamp(34px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em}
+.next strong{font-size:19px;font-weight:600;overflow-wrap:anywhere}
+.next span{display:block}
+</style>
+<section class="card next" id="next" aria-label="次の予定"></section>
+
+<style>
+.wx{grid-area:wx;display:flex;flex-direction:column;justify-content:space-between;gap:6px}.wxd{grid-area:wxd;align-self:start}.now{display:flex;align-items:center;gap:10px}.now b{font-size:clamp(34px,4.6vw,50px);line-height:1.05;font-weight:600}.now svg{width:44px;height:44px;color:var(--ac)}
+.hrs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding-top:4px;text-align:center;font-size:14px}
+.hrs svg{width:24px;height:24px;color:var(--sub);display:block;margin:4px auto}.hrs i{font-style:normal;color:var(--sub);display:block;font-size:13px}
+</style>
+<section class="card wx" aria-label="天気(見本)">
+<div class="now"><span id="wi"></span><b id="wt"></b></div>
+<p><span id="wa" style="font-weight:600"></span><br><span class="sub" id="wm"></span></p>
+</section>
+<style>.pri3{grid-area:pri}.later{grid-area:later}.later li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:center;min-height:50px;border-bottom:1px solid var(--line)}.later li:last-child{border:0}.later time{color:var(--sub);font-size:15px}.later li button{text-align:left;min-height:48px;overflow-wrap:anywhere}.later small{color:var(--sub);font-size:13px;display:block}.pri3,.later{padding-block:8px}.pri3 .head,.later .head{min-height:36px}</style>
+<section class="card pri3"><div class="head"><h2>最優先の3つ</h2><span class="sub" id="tc"></span></div><div id="tops"></div></section>
+<section class="card later"><div class="head"><h2>そのあとの予定</h2></div><ul id="late"></ul></section>
+
+<style>
+.habit{grid-area:habit;padding:8px 16px;display:flex;align-items:center;gap:16px}#hab{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:4px}
+#hab button{display:grid;grid-template-columns:44px auto;justify-content:center;align-items:center;column-gap:10px;text-align:left;font-size:14px;min-height:48px;line-height:1.25}#hab em{grid-row:1/3}#hab button>span{align-self:end}#hab i{align-self:start;font-size:13px}
+@media(max-width:700px){.habit{gap:4px;padding:8px 10px}.habit h2{display:none}#hab button{grid-template-columns:auto;justify-items:center;text-align:center;font-size:13px;gap:1px}#hab em{grid-row:auto}}
+#hab em{font-style:normal;width:44px;height:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--sub);transition:background .2s;font-size:17px}
+#hab svg{width:24px;height:24px}#hab [aria-pressed=true] em{background:var(--ac);color:var(--on)}#hab i{font-style:normal;color:var(--sub)}
+</style>
+<section class="card habit"><h2>習慣</h2><div id="hab"></div><button class="txt" id="hEdit" aria-label="習慣を編集">編集</button></section>
+<h2 class="more">くわしく見る</h2>
+
+<style>
+.task{grid-area:task}.task h3{font-size:14px;font-weight:600;color:var(--sub);margin:12px 0 0}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;border-bottom:1px solid var(--line);min-height:50px}
+.row:last-child{border:0}.row>button{min-height:48px}.row .nm{text-align:left;overflow-wrap:anywhere;padding:6px 0}.row small{display:block;font-size:13px;color:var(--sub)}.row small.late{color:var(--ac);font-weight:600}
+.ck::before{content:"";display:block;width:24px;height:24px;border-radius:50%;border:2px solid var(--sub);margin-left:2px}
+.ck[aria-pressed=true]::before{background:var(--ac) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/contain;border-color:var(--ac)}
+.done .nm{color:var(--sub);text-decoration:line-through}
+.st{color:var(--sub)}.st svg{width:22px;height:22px;display:block;margin:auto}.st[aria-pressed=true]{color:var(--ac)}.st[aria-pressed=true] svg{fill:currentColor}
+#quick{display:flex;gap:8px;margin-top:12px}input{width:100%;min-height:44px;border:1px solid transparent;border-radius:12px;background:var(--fill);padding:0 12px;font-size:16px}
+.pri{background:var(--ac);color:var(--on);border-radius:12px;min-height:44px;padding:0 18px;font-weight:600;flex:none}
+</style>
+<section class="card task"><div class="head"><h2>ほかのタスク</h2></div>
+<form id="quick"><input id="qt" aria-label="新しいタスク" placeholder="今日のタスクを追加" autocomplete="off" maxlength="80"><button class="pri">追加</button></form>
+<div id="tasks"></div></section>
+
+<style>
+.plan{grid-area:plan}#axis{position:relative;margin-top:8px}
+.hr{position:absolute;left:0;right:0;border-top:1px solid var(--line);font-size:13px;color:var(--sub);line-height:1}.hr span{position:absolute;top:-7px;background:var(--card);padding-right:8px}
+.ev{position:absolute;background:var(--tint);border-radius:10px;padding:2px 10px;text-align:left;overflow:hidden;line-height:1.3;border:1.5px solid var(--card)}
+.ev b{display:block;font-size:15px;font-weight:600}.ev span{font-size:13px;color:var(--sub)}.ev.past{background:var(--fill)}.ev.past b{color:var(--sub);font-weight:500}
+.ev.on{background:var(--ac);color:var(--on)}.ev.on span{color:inherit}.ev.sm b,.ev.sm span{display:inline;margin-right:8px;white-space:nowrap}.ev.sm{padding-block:2px}
+.gap{position:absolute;left:58px;color:var(--sub);font-size:13px;transform:translateY(-50%);background:var(--card);padding:0 4px;z-index:3}
+.nowl{position:absolute;left:44px;right:0;border-top:2px solid var(--ac);z-index:2;pointer-events:none}.nowl::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--ac)}
+</style>
+<section class="card plan"><div class="head"><h2 id="ph">今日の予定</h2><div><button class="txt" id="day"></button><button class="txt" id="eAdd">予定を追加</button></div></div><div id="axis"></div></section>
+
+<style>.foot{grid-area:foot;display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;padding:0 4px}.foot p{flex:1 1 260px}
+dialog{border:0;border-radius:22px;background:var(--card);color:var(--ink);padding:20px;width:min(440px,calc(100vw - 32px));max-height:86vh;overflow:auto}dialog::backdrop{background:#0007}
+dialog label{display:block;font-size:14px;color:var(--sub);margin-top:12px}dialog input{color:var(--ink);margin-top:4px;-webkit-appearance:none;appearance:none}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.act{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:20px}#err{color:var(--ac);font-size:14px;margin-top:10px;font-weight:600}
+#toast{position:fixed;left:16px;bottom:16px;background:var(--ink);color:var(--bg);border-radius:14px;padding:4px 8px 4px 16px;display:flex;align-items:center;gap:8px;z-index:9}#toast[hidden]{display:none}#toast button{min-height:44px;padding:0 10px;font-weight:600;text-decoration:underline}</style>
+<section class="card wxd"><div class="head"><h2>時間ごとの天気</h2></div><div class="hrs" id="hrs"></div></section>
+<footer class="foot"><p class="sub" id="note"></p><button class="txt" id="clear">見本を消して始める</button></footer>
+</main>
+<dialog id="dlg" aria-labelledby="dt"><form id="df" novalidate><h2 id="dt"></h2><div id="ff"></div><p id="err" role="alert"></p><div class="act"><button type="button" class="txt" id="del">削除</button><span><button type="button" class="txt" id="cancel">キャンセル</button> <button class="pri">保存</button></span></div></form></dialog>
+<div id="toast" role="status" hidden><span id="tm"></span><button id="undo">元に戻す</button></div>
+
+<script>
+{
+const $=i=>document.getElementById(i),KEY='dash-b-v1',uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),p2=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`,plus=(n,b=new Date())=>iso(new Date(b.getFullYear(),b.getMonth(),b.getDate()+n));
+const days=(a,b)=>{const u=s=>{const[y,m,d]=s.split('-');return Date.UTC(y,m-1,d)};return Math.round((u(b)-u(a))/864e5)};
+const mins=t=>{const[h,m]=t.split(':');return h*60+ +m},dur=m=>(m>=60?Math.floor(m/60)+'時間':'')+(m%60||m<60?m%60+'分':''),md=s=>{const[,m,d]=s.split('-');return +m+'月'+ +d+'日'};
+const ic=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>',cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 11.1 3.5 3.5 0 0 0 7 18z"/>',moon:'<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',star:'<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7-5 2.7 1.100-5.500L4 9.700 9.600 9z"/>',
+水分:'<path d="M12 3.500s6 6.200 6 10.500a6 6 0 0 1-12 0c0-4.300 6-10.500 6-10.500z"/>',運動:'<path d="M3 12h2M19 12h2M7 7v10M17 7v10M7 12h10"/>',復習:'<path d="M12 6.500C10 5 7 5 4 5.500v13c3-.5 6-.5 8 1 2-1.500 5-1.500 8-1v-13c-3-.5-6-.5-8 1zM12 6.500v13"/>'};
+I.早寝=I.moon;
+const seed=()=>{const t=plus(0),n=plus(1),e=(date,start,end,title,place)=>({id:uid(),date,start,end,title,place}),k=(title,due,top)=>({id:uid(),title,due,top,done:''});return{sample:true,
+events:[e(t,'09:00','10:30','講義 1限','第2講義室'),e(t,'10:40','12:10','講義 2限','第2講義室'),e(t,'13:10','16:00','実習','実習棟'),e(t,'18:30','19:30','夕食',''),e(t,'21:00','22:00','今日の復習','自宅'),e(n,'10:00','11:30','図書館で勉強','図書館'),e(n,'14:00','15:00','買い物','')],
+tasks:[k('レポートの考察を書く',t,true),k('過去問を10問解く',t,true),k('実習の持ち物を準備する',n,true),k('図書館の本を返す',plus(-1),false),k('講義スライドを見直す',t,false)],
+habits:['水分','運動','復習','早寝'].map((name,i)=>({id:uid(),name,log:i<3?[1,2,3].slice(0,3-i).map(x=>plus(-x)):[]})),exam:{name:'試験',date:plus(30)}}};
+let S,saved=true,view=0,bak=null,tt;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
+if(!S||!Array.isArray(S.events))S=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saved=true}catch{saved=false}draw()};
+const change=(f,msg)=>{const old=JSON.stringify(S);f();if(msg){bak=old;$('undo').hidden=false;$('tm').textContent=msg;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,7000)}save()};
+const W={t:8,hi:11,lo:3,rain:20,h:[[6,'sun',3,0],[9,'sun',6,0],[12,'sun',10,10],[15,'cloud',11,10],[18,'cloud',8,20],[21,'moon',6,10]]};
+$('wi').innerHTML=ic(I.sun);$('wt').textContent=W.t+'°';$('wa').innerHTML=(W.lo<12?'上着が必要':'上着は不要')+'、<wbr>'+(W.rain>=40?'傘を持つ':'傘は不要');$('wm').textContent=`${W.hi}°/${W.lo}° 降水${W.rain}% 見本`;
+$('hrs').innerHTML=W.h.map(([h,i,t,r])=>`<div>${h}時${ic(I[i])}${t}°<i>${r}%</i></div>`).join('');
+
+const evs=d=>S.events.filter(e=>e.date===d).sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end));
+function draw(){
+ const n=new Date(),T=iso(n),nm=n.getHours()*60+n.getMinutes(),td=evs(T);
+ $('date').textContent=md(T);$('dow').textContent='日月火水木金土'[n.getDay()]+'曜日 '+n.getHours()+':'+p2(n.getMinutes());
+ const cur=td.find(e=>mins(e.start)<=nm&&nm<mins(e.end)),nx=td.find(e=>mins(e.start)>nm),fut=nx||S.events.filter(e=>e.date>T).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))[0];
+ $('next').innerHTML=fut?`<div><span>${nx?'次の予定まで':'次の予定'}</span><b>${nx?dur(mins(nx.start)-nm):days(T,fut.date)===1?'明日 '+esc(fut.start):md(fut.date)}</b></div><div><strong>${esc(fut.title)}</strong><span>${esc(fut.start)}–${esc(fut.end)}${fut.place?' '+esc(fut.place):''}</span></div>`:'<div><span>次の予定</span><b>なし</b></div><div><span>「予定を追加」から入れられます</span></div>';
+ const live=S.tasks.filter(t=>!t.done||t.done===T),open=live.filter(t=>!t.done),late=open.filter(t=>t.due&&t.due<T),today=open.filter(t=>t.due&&t.due<=T||!t.due);
+ const left=td.filter(e=>mins(e.end)>nm).length;
+ $('sum').innerHTML=[cur?`いまは「${esc(cur.title)}」、${esc(cur.end)}まで`:left?`今日の予定はあと${left}件`:'今日の予定はすべて終わりました',
+  today.length?`今日のタスクは残り${today.length}件${late.length?`、<wbr><b>うち期限切れ${late.length}件</b>`:''}`:'今日のタスクは残っていません',
+  `習慣は${S.habits.filter(h=>h.log.includes(T)).length}/${S.habits.length}を達成`].join('。<wbr>')+'。';
+ const la=(cur?[cur]:[]).concat(S.events.filter(e=>e!==fut&&(e.date>T||e.date===T&&mins(e.start)>nm)).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))).slice(0,3);
+ $('late').innerHTML=la.map(e=>`<li><time>${e===cur?'いま':e.date===T?'':days(T,e.date)===1?'明日 ':md(e.date)+' '}${e===cur?'':esc(e.start)}</time><button data-ev="${esc(e.id)}">${esc(e.title)}${e.place?`<small>${esc(e.place)}</small>`:''}</button></li>`).join('')||'<li class="sub" style="display:block;padding-top:10px">ほかに予定はありません</li>';
+ // tasks
+ const lab=t=>!t.due?'':t.due<T?`<small class="late">期限切れ ${md(t.due)}</small>`:t.due===T?'<small>今日まで</small>':`<small>${days(T,t.due)===1?'明日':md(t.due)}まで</small>`;
+ const row=t=>`<div class="row ${t.done?'done':''}"><button class="ck" data-ck="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${esc(t.title)}を完了"></button><button class="nm" data-te="${esc(t.id)}">${esc(t.title)}${lab(t)}</button><button class="st" data-st="${esc(t.id)}" aria-pressed="${!!t.top}" aria-label="${esc(t.title)}を最優先にする">${ic(I.star)}</button></div>`;
+ const by=(a,b)=>!!a.done-!!b.done||(a.due||'9').localeCompare(b.due||'9'),rank=t=>t.due&&t.due<T?0:t.top?1:t.due===T?2:9,cand=open.filter(t=>rank(t)<9).sort((a,b)=>rank(a)-rank(b)||by(a,b)),tops=cand.slice(0,3),rest=live.filter(t=>!tops.includes(t)).sort(by);
+ $('tc').textContent=(cand.length>3?`ほか${cand.length-3}件、`:'')+`${live.length-open.length}/${live.length} 完了`;
+ const g=[['今日やること',rest.filter(t=>!t.due||t.due<=T)],['これから',rest.filter(t=>t.due>T)]];
+ $('tops').innerHTML=tops.map(row).join('')||'<p class="sub" style="padding:10px 0">'+(live.some(t=>t.done)?'急ぎのタスクはすべて終わりました。':'期限切れ、星つき、今日までのタスクが、ここに自動で出ます。')+'</p>';
+ $('tasks').innerHTML=g.filter(x=>x[1].length).map(([h,l])=>`<h3>${h}</h3>${l.map(row).join('')}`).join('')||'<p class="sub" style="padding:16px 0">ほかのタスクはありません。上の欄から追加できます。</p>';
+ // habits
+ $('hab').innerHTML=S.habits.map(h=>{const on=h.log.includes(T);let c=on?1:0,i=1;while(h.log.includes(plus(-i))){c++;i++}return`<button data-h="${esc(h.id)}" aria-pressed="${on}"><em>${I[h.name]?ic(I[h.name]):esc([...h.name][0])}</em><span>${esc(h.name)}</span><i>${c>1?c+'日連続':on?'達成':'未'}</i></button>`}).join('')||'<p class="sub" style="grid-column:1/-1">「編集」から習慣を追加できます。</p>';
+ // plan
+ const D=plus(view),L=evs(D),H=48;$('ph').textContent=view?'明日の予定':'今日の予定';$('day').textContent=view?'今日を見る':'明日を見る';
+ let a=8,z=22;L.forEach(e=>{a=Math.min(a,Math.floor(mins(e.start)/60));z=Math.max(z,Math.ceil(mins(e.end)/60))});if(!view&&nm>=z*60)z=Math.ceil((nm+1)/60);
+ const y=m=>(m/60-a)*H;let o='';for(let h=a;h<=z;h++)o+=`<div class="hr" style="top:${(h-a)*H}px"><span>${h}:00</span></div>`;
+ let cl=[],end=-1,reach=null;const flush=()=>{const w=Math.max(...cl.map(c=>c.l))+1;cl.forEach(({e,l})=>{const s=mins(e.start),f=mins(e.end),px=Math.max(26,(f-s)/60*H),c=view?'':f<=nm?'past':s<=nm?'on':'';o+=`<button class="ev ${c} ${px<44?'sm':''}" data-ev="${esc(e.id)}" style="top:${y(s)}px;height:${px}px;left:calc(54px + (100% - 54px)*${l/w});width:calc((100% - 54px)/${w})"><b>${esc(e.title)}</b><span>${esc(e.start)}–${esc(e.end)}${e.place?' '+esc(e.place):''}</span></button>`})};
+ L.forEach(e=>{const s=mins(e.start),f=mins(e.end);if(cl.length&&s>=end){flush();cl=[]}if(reach!==null&&s-reach>=45)o+=`<div class="gap" style="top:${y((s+reach)/2)}px">空き ${dur(s-reach)}</div>`;let l=0;while(cl.some(c=>c.l===l&&mins(c.e.end)>s))l++;cl.push({e,l});end=Math.max(cl.length>1?end:0,f);reach=Math.max(reach??0,f)});if(cl.length)flush();
+ if(!L.length)o+=`<div class="gap" style="top:${H*2.5}px">予定はありません</div>`;if(!view)o+=`<div class="nowl" style="top:${y(nm)}px"></div>`;
+ $('axis').style.height=(z-a)*H+12+'px';$('axis').innerHTML=o;
+ const x=S.exam;$('exam').innerHTML=x?`${esc(x.name)}<b>${days(T,x.date)>0?'あと'+days(T,x.date)+'日':days(T,x.date)===0?'今日':'終了'}</b>`:'試験日を設定';
+ $('note').textContent='天気は見本です。'+(S.sample?'予定・タスク・習慣・試験日も見本です。':'')+(saved?'入力した内容は、この端末のブラウザに保存されます。':'この画面では保存できません。閉じると入力が消えます。');$('clear').hidden=!S.sample;
+}
+// dialog
+let onSave,onDel;const F=(id,l,type,v,x='')=>`<label for="${id}">${l}<input id="${id}" type="${type}" value="${esc(v)}" maxlength="80" autocomplete="off" ${x}></label>`;
+const ask=(title,html,sv,dl)=>{$('dt').textContent=title;$('ff').innerHTML=html;$('err').textContent='';onSave=sv;onDel=dl;$('del').hidden=!dl;$('dlg').showModal()};
+const v=i=>$(i).value.trim();
+const editEv=e=>{const h=Math.min(22,new Date().getHours()+1);ask(e?'予定を編集':'予定を追加',F('f1','予定','text',e?.title)+F('f2','日付','date',e?.date||plus(view))+`<div class="two">${F('f3','開始','time',e?.start||p2(h)+':00')}${F('f4','終了','time',e?.end||p2(h+1)+':00')}</div>`+F('f5','場所(なくても可)','text',e?.place),()=>{if(!v('f1'))return'予定の名前を入れてください';if(!v('f2')||!v('f3')||!v('f4'))return'日付と時刻を入れてください';if(v('f4')<=v('f3'))return'終了は開始より後にしてください';const n={title:v('f1'),date:v('f2'),start:v('f3'),end:v('f4'),place:v('f5')};change(()=>e?Object.assign(e,n):S.events.push({id:uid(),...n}))},e&&(()=>change(()=>S.events=S.events.filter(x=>x!==e),'予定を削除しました')))};
+const editTask=t=>ask('タスクを編集',F('f1','タスク','text',t.title)+F('f2','期限(なくても可)','date',t.due),()=>{if(!v('f1'))return'タスクの名前を入れてください';change(()=>{t.title=v('f1');t.due=v('f2')})},()=>change(()=>S.tasks=S.tasks.filter(x=>x!==t),'タスクを削除しました'));
+$('df').onsubmit=e=>{e.preventDefault();const r=onSave();if(r)$('err').textContent=r;else $('dlg').close()};
+$('cancel').onclick=()=>$('dlg').close();$('del').onclick=()=>{$('dlg').close();onDel()};
+$('eAdd').onclick=()=>editEv();$('day').onclick=()=>{view=view?0:1;draw()};
+$('hEdit').onclick=()=>ask('習慣を編集(5つまで)',[0,1,2,3,4].map(i=>F('h'+i,`習慣 ${i+1}`,'text',S.habits[i]?.name,'maxlength="6"')).join(''),()=>change(()=>{S.habits=[0,1,2,3,4].map(i=>{const n=v('h'+i),o=S.habits[i];return n&&(o?{...o,name:n}:{id:uid(),name:n,log:[]})}).filter(Boolean)},'習慣を変更しました'));
+$('exam').onclick=()=>ask('試験日',F('f1','試験の名前','text',S.exam?.name)+F('f2','日付','date',S.exam?.date),()=>{if(!v('f1')||!v('f2'))return'名前と日付を入れてください';change(()=>S.exam={name:v('f1'),date:v('f2')})},S.exam&&(()=>change(()=>S.exam=null,'試験日を削除しました')));
+$('quick').onsubmit=e=>{e.preventDefault();const t=v('qt');if(!t)return $('qt').focus();$('qt').value='';change(()=>S.tasks.push({id:uid(),title:t,due:plus(0),top:false,done:''}))};
+document.querySelector('main').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,k=i=>S.tasks.find(t=>t.id===i),re=s=>document.querySelector(s)?.focus({preventScroll:true});
+ if(d.ck){const t=k(d.ck);change(()=>t.done=t.done?'':plus(0),t.done?'未完了に戻しました':'完了しました');re(`[data-ck="${d.ck}"]`)}
+ if(d.te)editTask(k(d.te));
+ if(d.st){const t=k(d.st);if(!t.top&&S.tasks.filter(x=>x.top&&!x.done).length>=3){bak=null;$('tm').textContent='最優先は3つまでです。先にどれかの星を外してください';$('undo').hidden=true;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$('toast').hidden=true;$('undo').hidden=false},5000);return}change(()=>t.top=!t.top);re(`[data-st="${d.st}"]`)}
+ if(d.h){const h=S.habits.find(x=>x.id===d.h),T=plus(0);change(()=>h.log=h.log.includes(T)?h.log.filter(x=>x!==T):[...h.log,T]);re(`[data-h="${d.h}"]`)}
+ if(d.ev)editEv(S.events.find(x=>x.id===d.ev))});
+$('undo').onclick=()=>{if(bak){S=JSON.parse(bak);bak=null}$('toast').hidden=true;save()};
+$('clear').onclick=()=>{$('undo').hidden=false;change(()=>{S={sample:false,events:[],tasks:[],habits:S.habits.map(h=>({...h,log:[]})),exam:null}},'見本を消しました')};
+draw();setInterval(()=>{if(!$('dlg').open)draw()},20000);document.addEventListener('visibilitychange',()=>document.hidden||$('dlg').open||draw());
+}
+</script>
+</body>
+</html>
