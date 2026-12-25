@@ -13,7 +13,6 @@ export const emptyData = (now) => ({
   habits: ['水分', '運動', '復習', '早寝'].map((name) => ({ id: newId(), name, log: [] })),
   exam: null,
   settings: {
-    placeName: null, latitude: null, longitude: null,
     lastImportAt: null, lastExportAt: null, createdAt: now,
   },
 });
@@ -93,13 +92,9 @@ export function readData(raw, now) {
 
   const s = raw.settings ?? {};
   check(isObject(s), '設定が読めません');
-  const within = (limit) => (n) => typeof n === 'number' && Math.abs(n) <= limit;
   return {
     version: VERSION, events, tasks, habits, exam,
     settings: {
-      placeName: optional(s.placeName, isText, '天気の地点が正しくありません'),
-      latitude: optional(s.latitude, within(90), '天気の地点が正しくありません'),
-      longitude: optional(s.longitude, within(180), '天気の地点が正しくありません'),
       lastImportAt: optional(s.lastImportAt, isStamp, '取り込んだ日時が正しくありません'),
       lastExportAt: optional(s.lastExportAt, isStamp, '書き出した日時が正しくありません'),
       createdAt: optional(s.createdAt, isStamp, '使い始めた日時が正しくありません') ?? now,

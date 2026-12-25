@@ -28,12 +28,6 @@
 
 <section class="card next" id="next" aria-label="次の予定"></section>
 
-<section class="card weather" aria-label="天気">
-<span class="sub">天気</span>
-<strong>地点が未設定</strong>
-<span class="sub">天気は次の版で使えるようになります</span>
-</section>
-
 <section class="card top3">
 <div class="head"><h2>最優先の3つ</h2><span class="sub" id="topCount"></span></div>
 <div id="top3"></div>
@@ -70,8 +64,6 @@
 <div id="axis"></div>
 </section>
 
-<section class="card hourly"><div class="head"><h2>時間ごとの天気</h2></div><p class="sub">地点が未設定</p></section>
-
 <footer>
 <p class="sub" id="note"></p>
 <button class="text" type="button" data-act="settings" id="exportHint" hidden>書き出す</button>
@@ -92,8 +84,6 @@
 
 <dialog id="settings" aria-labelledby="settingsTitle">
 <div class="head"><h2 id="settingsTitle">設定</h2><button type="button" class="text" data-close>閉じる</button></div>
-<h3>天気の地点</h3>
-<p class="sub">未設定。次の版で選べるようになります。</p>
 <h3>予定とタスクの取り込み</h3>
 <p class="sub">まだ使えません。後の版で使えるようになります。</p>
 <h3>習慣</h3>
@@ -133,7 +123,7 @@
 <h3>この端末での保存</h3>
 <p class="sub" id="setPersist"></p>
 <p class="sub">入力した内容は、この端末の中だけに保存され、どこにも送られません。</p>
-<p class="sub">版：段階1-1</p>
+<p class="sub">版：段階1-2</p>
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirmTitle">

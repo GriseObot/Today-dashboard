@@ -143,6 +143,9 @@ test('古いデータは初期値で補い、壊れたデータは断る', () =>
   const old = parseData('{"version":1,"events":[],"tasks":[{"id":"a","title":"x"}],"habits":[]}', NOW);
   assert.equal(old.tasks[0].dueDate, null);
   assert.equal(old.settings.createdAt, NOW);
+  const before = emptyData(NOW);
+  Object.assign(before.settings, { placeName: null, latitude: null, longitude: null });
+  assert.deepEqual(Object.keys(parseData(JSON.stringify(before), NOW).settings), ['lastImportAt', 'lastExportAt', 'createdAt']);
   const bad = (change) => {
     const d = emptyData(NOW);
     change(d);
