@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="今日">
+<title>今日のダッシュボード</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>動作の確認</h1>
+<p class="sub">段階0の試験ページです。実際の予定や名前は入れず、「テスト」などの文字で試してください。</p>
+</header>
+
+<section class="card">
+<h2>1・2 開き方</h2>
+<p id="mode" class="result">確認中</p>
+<p id="modeHelp" class="sub"></p>
+</section>
+
+<section class="card">
+<h2>3 文字の保存</h2>
+<label for="memo">試しに入れる文字</label>
+<input id="memo" type="text" maxlength="80" autocomplete="off" placeholder="例：テスト123">
+<p id="saved" class="result" role="status"></p>
+<p id="persist" class="sub"></p>
+</section>
+
+<section class="card">
+<h2>4 機内モードでの起動</h2>
+<p id="offline" class="result" role="status">準備中</p>
+<p id="net" class="sub"></p>
+</section>
+
+<section class="card">
+<h2>5 コピーした文字の取り込み</h2>
+<div class="buttons">
+<button id="import" class="primary" type="button">取り込む</button>
+<button id="showPaste" class="text" type="button">貼り付け欄を使う</button>
+</div>
+<div id="pasteBox" hidden>
+<label for="paste">ここを長押しして「ペースト」</label>
+<textarea id="paste" rows="4" autocomplete="off"></textarea>
+<button id="readPaste" class="primary" type="button">この文字を読む</button>
+</div>
+<p id="read" class="result" role="status"></p>
+<pre id="content" hidden></pre>
+</section>
+
+<footer class="sub">
+<p>この画面を起動した時刻：<span id="started"></span></p>
+<p>版：段階0-1</p>
+</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
