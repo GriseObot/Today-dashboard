@@ -16,54 +16,139 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
 </head>
 <body>
 <main>
-<header>
-<h1>動作の確認</h1>
-<p class="sub">段階0の試験ページです。実際の予定や名前は入れず、「テスト」などの文字で試してください。</p>
+<header class="top">
+<h1><small id="clock"></small><span id="date"></span></h1>
+<p id="summary"></p>
+<button id="exam" type="button" data-act="exam"></button>
 </header>
 
-<section class="card">
-<h2>1・2 開き方</h2>
-<p id="mode" class="result">確認中</p>
-<p id="modeHelp" class="sub"></p>
+<section class="card next" id="next" aria-label="次の予定"></section>
+
+<section class="card weather" aria-label="天気">
+<span class="sub">天気</span>
+<strong>地点が未設定</strong>
+<span class="sub">天気は次の版で使えるようになります</span>
 </section>
 
-<section class="card">
-<h2>3 文字の保存</h2>
-<label for="memo">試しに入れる文字</label>
-<input id="memo" type="text" maxlength="80" autocomplete="off" placeholder="例：テスト123">
-<p id="saved" class="result" role="status"></p>
-<p id="persist" class="sub"></p>
+<section class="card top3">
+<div class="head"><h2>最優先の3つ</h2><span class="sub" id="topCount"></span></div>
+<div id="top3"></div>
 </section>
 
-<section class="card">
-<h2>4 機内モードでの起動</h2>
-<p id="offline" class="result" role="status">準備中</p>
-<p id="net" class="sub"></p>
+<section class="card later">
+<div class="head"><h2>そのあとの予定</h2><span class="sub allday" id="allDay"></span></div>
+<ul id="later"></ul>
 </section>
 
-<section class="card">
-<h2>5 コピーした文字の取り込み</h2>
-<div class="buttons">
-<button id="import" class="primary" type="button">取り込む</button>
-<button id="showPaste" class="text" type="button">貼り付け欄を使う</button>
-</div>
-<div id="pasteBox" hidden>
-<label for="paste">ここを長押しして「ペースト」</label>
-<textarea id="paste" rows="4" autocomplete="off"></textarea>
-<button id="readPaste" class="primary" type="button">この文字を読む</button>
-</div>
-<p id="read" class="result" role="status"></p>
-<pre id="content" hidden></pre>
+<section class="card habits">
+<h2>習慣</h2>
+<div id="habits"></div>
+<button class="text" type="button" data-act="habits" aria-label="習慣を編集">編集</button>
 </section>
 
-<footer class="sub">
-<p>この画面を起動した時刻：<span id="started"></span></p>
-<p>版：段階0-1</p>
+<div class="more"><h2>くわしく見る</h2><button class="text" type="button" data-act="settings">設定</button></div>
+
+<section class="card tasks">
+<div class="head"><h2>ほかのタスク</h2></div>
+<form id="quick">
+<input id="quickTitle" type="text" aria-label="新しいタスク" placeholder="今日のタスクを追加" autocomplete="off" maxlength="80" enterkeyhint="done">
+<button class="primary">追加</button>
+</form>
+<div id="tasks"></div>
+</section>
+
+<section class="card plan">
+<div class="head"><h2 id="planTitle"></h2><div>
+<button class="text" type="button" data-act="day" id="dayButton"></button>
+<button class="text" type="button" data-act="addEvent">予定を追加</button>
+</div></div>
+<div id="planAllDay"></div>
+<div id="axis"></div>
+</section>
+
+<section class="card hourly"><div class="head"><h2>時間ごとの天気</h2></div><p class="sub">地点が未設定</p></section>
+
+<footer>
+<p class="sub" id="note"></p>
+<button class="text" type="button" data-act="settings" id="exportHint" hidden>書き出す</button>
 </footer>
 </main>
-<script src="app.js"></script>
+
+<dialog id="formDialog" aria-labelledby="formTitle">
+<form id="form" novalidate>
+<h2 id="formTitle"></h2>
+<div id="fields"></div>
+<p id="formError" class="error" role="alert"></p>
+<div class="actions">
+<button type="button" class="text" id="formDelete">削除</button>
+<span><button type="button" class="text" data-close>キャンセル</button> <button class="primary" id="formSave">保存</button></span>
+</div>
+</form>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+<div class="head"><h2 id="settingsTitle">設定</h2><button type="button" class="text" data-close>閉じる</button></div>
+<h3>天気の地点</h3>
+<p class="sub">未設定。次の版で選べるようになります。</p>
+<h3>予定とタスクの取り込み</h3>
+<p class="sub">まだ使えません。後の版で使えるようになります。</p>
+<h3>習慣</h3>
+<div class="line"><span id="setHabits"></span><button type="button" class="text" data-act="habits">編集</button></div>
+<h3>試験</h3>
+<div class="line"><span id="setExam"></span><button type="button" class="text" data-act="exam">編集</button></div>
+<h3>データの書き出し</h3>
+<p class="sub">予定、タスク、習慣、試験を1つのファイルにします。「"ファイル"に保存」でiCloud Driveなどに残せます。</p>
+<p id="setExport"></p>
+<div class="buttons">
+<button type="button" class="primary" data-act="export">ファイルに書き出す</button>
+<button type="button" class="text" data-act="exportText">文字で書き出す</button>
+</div>
+<div id="exportBox" hidden>
+<label for="exportText">この文字をすべてコピーして、「メモ」などに保存してください</label>
+<textarea id="exportText" rows="4" readonly></textarea>
+<button type="button" class="primary" data-act="copyExport">コピーする</button>
+</div>
+<h3>データの読み込み</h3>
+<p class="sub">書き出したファイルの内容に置き換えます。置き換える前に確認します。</p>
+<div class="buttons">
+<button type="button" class="primary" data-act="load">ファイルを選ぶ</button>
+<button type="button" class="text" data-act="loadText">文字から読み込む</button>
+</div>
+<input id="loadFile" type="file" accept="application/json,text/plain,.json" aria-label="読み込むファイル" hidden>
+<div id="loadBox" hidden>
+<label for="loadText">書き出した文字を貼り付けてください</label>
+<textarea id="loadText" rows="4" autocomplete="off"></textarea>
+<button type="button" class="primary" data-act="readLoadText">読み込む</button>
+</div>
+<p id="setMessage" class="error" role="alert"></p>
+<div id="brokenBox" hidden>
+<h3>読めなかったデータ</h3>
+<p class="sub">以前の内容を読めなかったため、別に残してあります。</p>
+<button type="button" class="text" data-act="exportBroken">文字で取り出す</button>
+</div>
+<h3>この端末での保存</h3>
+<p class="sub" id="setPersist"></p>
+<p class="sub">入力した内容は、この端末の中だけに保存され、どこにも送られません。</p>
+<p class="sub">版：段階1-1</p>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirmTitle">
+<h2 id="confirmTitle"></h2>
+<p id="confirmBody"></p>
+<div class="actions"><button type="button" class="text" data-close>キャンセル</button><button type="button" class="primary" id="confirmOk"></button></div>
+</dialog>
+
+<dialog id="intro" aria-labelledby="introTitle">
+<h2 id="introTitle"></h2>
+<div id="introBody"></div>
+<div class="actions"><span></span><button type="button" class="primary" data-close id="introOk"></button></div>
+</dialog>
+
+<div id="alert" role="alert" hidden></div>
+<div id="toast" hidden><span id="toastText" role="status"></span><button type="button" id="undo">元に戻す</button></div>
 </body>
 </html>

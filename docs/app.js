@@ -1,142 +1,705 @@
-'use strict';
+import * as L from './logic.js';
+import { emptyData, isDate, isTime, MAX_HABITS, MAX_HABIT_NAME, newId, parseData, DataError } from './data.js';
 
-const KEY = 'today-dashboard:stage0';
+const KEY = 'today-dashboard:data';
+const BROKEN = 'today-dashboard:broken-';
+const HOUR_HEIGHT = 60;
+const MIN_EVENT_HEIGHT = 44;
+
 const $ = (id) => document.getElementById(id);
-const show = (id, text) => { $(id).textContent = text; };
-const clock = (date) =>
-  `${date.getMonth() + 1}月${date.getDate()}日 ` +
-  [date.getHours(), date.getMinutes(), date.getSeconds()]
-    .map((n) => String(n).padStart(2, '0')).join(':');
+const now = () => L.stamp(new Date());
 
-show('started', clock(new Date()));
+// ---- 部品 ----
 
-// 1・2 開き方
-const standalone = navigator.standalone === true ||
-  matchMedia('(display-mode: standalone)').matches;
-show('mode', standalone
-  ? '○ ホーム画面のアプリとして開いています'
-  : 'まだSafariの中で開いています');
-show('modeHelp', standalone
-  ? '上にSafariのアドレス欄が見えなければ成功です。'
-  : '先にホーム画面へ追加し、そこから開いて3〜5を試してください。Safariとホーム画面のアプリでは、文字の保存場所が別です。');
+/** 文字は必ず文字として入れる。HTMLとしては解釈させない */
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name === 'style') Object.assign(el.style, value);
+    else if (value === true) el.setAttribute(name, '');
+    else if (value !== false && value !== undefined) el.setAttribute(name, value);
+  }
+  el.append(...children.filter((c) => c !== '' && c !== null && c !== undefined));
+  return el;
+}
 
-// 3 文字の保存
-function restore() {
+const ICONS = {
+  check: 'M6 12.5l4 4 8-9',
+  star: 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7-5 2.7 1.1-5.5L4 9.7 9.6 9z',
+};
+const HABIT_ICONS = new Map([
+  ['水分', 'M12 3.5s6 6.2 6 10.5a6 6 0 0 1-12 0c0-4.3 6-10.5 6-10.5z'],
+  ['運動', 'M3 12h2M19 12h2M7 7v10M17 7v10M7 12h10'],
+  ['復習', 'M12 6.5C10 5 7 5 4 5.5v13c3-.5 6-.5 8 1 2-1.5 5-1.5 8-1v-13c-3-.5-6-.5-8 1zM12 6.5v13'],
+  ['早寝', 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z'],
+]);
+function icon(path) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const attrs = {
+    viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
+  };
+  for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', path);
+  svg.append(p);
+  return svg;
+}
+
+/** 中身が変わったときだけ差し替える(読み上げやフォーカスを邪魔しないため) */
+const rendered = new Map();
+function put(id, ...nodes) {
+  const html = nodes.map((n) => n?.outerHTML ?? `t:${n}`).join('');
+  if (rendered.get(id) === html) return;
+  rendered.set(id, html);
+  $(id).replaceChildren(...nodes);
+}
+
+// ---- 保存 ----
+
+let data;
+let lastRaw = null;
+let saveFailed = false;
+let isNew = false;
+let brokenNotice = '';
+
+function readStorage() {
   let raw;
   try {
     raw = localStorage.getItem(KEY);
   } catch {
-    show('saved', '× この画面では保存領域を使えません');
+    saveFailed = true;
+    data = emptyData(now());
     return;
   }
   if (raw === null) {
-    show('saved', 'まだ保存した文字はありません');
+    isNew = true;
+    data = emptyData(now());
     return;
   }
   try {
-    const data = JSON.parse(raw);
-    if (typeof data.text !== 'string') throw new Error('unexpected data');
-    $('memo').value = data.text;
-    show('saved', `○ 前に保存した文字を読み出しました(${data.at}に保存)`);
-  } catch {
-    show('saved', '× 保存した内容が壊れていて読めません');
+    data = parseData(raw, now());
+    lastRaw = raw;
+  } catch (error) {
+    data = emptyData(now());
+    keepBroken(raw, error);
   }
 }
 
-$('memo').addEventListener('input', () => {
-  const at = clock(new Date());
-  const raw = JSON.stringify({ text: $('memo').value, at });
+let blocked = false; // 壊れたデータを別名で残せなかったときは、上書きしない
+function keepBroken(raw, error) {
   try {
+    const name = BROKEN + now();
+    localStorage.setItem(name, raw);
+    if (localStorage.getItem(name) !== raw) throw new Error('not stored');
+    brokenNotice = `前の内容を読めませんでした(${error.message})。消さずに別に残してあります。設定の「読めなかったデータ」から取り出せます。`;
+    save();
+  } catch {
+    blocked = true;
+    saveFailed = true;
+    brokenNotice = '前の内容を読めず、別に残すこともできませんでした。上書きを防ぐため、保存を止めています。';
+  }
+}
+
+function brokenKeys() {
+  try {
+    return Object.keys(localStorage).filter((k) => k.startsWith(BROKEN)).sort();
+  } catch {
+    return [];
+  }
+}
+
+function save() {
+  try {
+    if (blocked) throw new Error('blocked');
+    const raw = JSON.stringify(data);
     localStorage.setItem(KEY, raw);
     if (localStorage.getItem(KEY) !== raw) throw new Error('not stored');
-    show('saved', `保存しました(${at})。完全に閉じて、開き直してください`);
+    lastRaw = raw;
+    saveFailed = false;
   } catch {
-    show('saved', '× 保存できませんでした。閉じると文字が消えます');
+    saveFailed = true;
   }
-});
-
-async function requestPersistence() {
-  let kept = false;
-  try {
-    kept = await navigator.storage.persist();
-  } catch { /* 使えない環境では「認められていない」と同じ扱いにする */ }
-  show('persist', kept
-    ? '保存領域の保護：認められました'
-    : '保存領域の保護：認められていません(この表示でも、保存の試験は続けられます)');
 }
 
-// 4 機内モードでの起動
-async function prepareOffline() {
-  if (!('serviceWorker' in navigator)) {
-    show('offline', '× この画面では機内モードの準備ができません');
+/** 別の画面で変わっていたら読み直す。古い内容で上書きしないため */
+function syncFromStorage() {
+  if (saveFailed) return;
+  let raw;
+  try {
+    raw = localStorage.getItem(KEY);
+  } catch {
+    return;
+  }
+  if (raw === null || raw === lastRaw) return;
+  try {
+    data = parseData(raw, now());
+    lastRaw = raw;
+    hideToast();
+  } catch { /* 読めない内容は採用しない。次に開いたときに別名で残す */ }
+}
+
+let undoTo = null;
+/** 設定などの画面を開いていても押せるよう、いちばん手前の画面に置く */
+function placeToast() {
+  const front = ['confirm', 'formDialog', 'settings'].map($).find((d) => d.open);
+  (front ?? document.body).append($('toast'));
+}
+let toastTimer;
+function hideToast() {
+  undoTo = null;
+  clearTimeout(toastTimer);
+  $('toast').hidden = true;
+}
+function toast(message, undo = null) {
+  hideToast();
+  undoTo = undo;
+  $('toastText').textContent = message;
+  $('undo').hidden = !undo;
+  placeToast();
+  $('toast').hidden = false;
+  toastTimer = setTimeout(hideToast, 7000);
+}
+
+/** 変更して保存する。messageがあれば「元に戻す」を7秒出す */
+function change(edit, message) {
+  syncFromStorage();
+  const before = structuredClone(data);
+  edit(data);
+  save();
+  if (message) toast(message, before);
+  else hideToast();
+  draw();
+}
+
+// ---- 画面 ----
+
+let shownDay = 0; // 時間軸に出す日。0は今日、1は明日
+let undatedOpen = false;
+let lastDate = null;
+
+function taskRow(t, time) {
+  const due = L.dueLabel(t, time);
+  const late = !t.completedOn && L.isOverdue(t, time);
+  return h('div', { class: t.completedOn ? 'row done' : 'row' },
+    h('button', { type: 'button', class: 'check', 'data-act': 'check', 'data-id': t.id, 'aria-pressed': String(!!t.completedOn), 'aria-label': `${t.title}を完了` },
+      h('i', {}, icon(ICONS.check))),
+    h('button', { type: 'button', class: 'name', 'data-act': 'task', 'data-id': t.id }, t.title,
+      due && h('small', { class: late ? 'late' : undefined }, due)),
+    h('button', { type: 'button', class: 'star', 'data-act': 'star', 'data-id': t.id, 'aria-pressed': String(t.starred), 'aria-label': `${t.title}に星をつける` },
+      icon(ICONS.star)));
+}
+
+function drawTop(time, today) {
+  put('date', L.monthDay(today));
+  put('clock', `${L.weekday(today)}曜日 ${Number(time.slice(11, 13))}:${time.slice(14)}`);
+  const s = L.summary(data, time);
+  const tasks = h('span', {}, s.tasks + (s.overdue ? '、' : '。'));
+  put('summary', h('span', {}, `${s.events}。`), tasks,
+    ...(s.overdue ? [h('span', {}, h('b', {}, s.overdue), '。')] : []),
+    ...(s.habits ? [h('span', {}, `${s.habits}。`)] : []));
+  put('exam', ...(data.exam
+    ? [h('span', {}, data.exam.name), h('b', {}, L.examLabel(data.exam.date, today))]
+    : ['試験日を設定']));
+}
+
+function drawNext(time, today) {
+  const next = L.nextEvent(data.events, time);
+  put('next', ...(next
+    ? [h('div', {}, h('span', {}, next.label), h('b', {}, next.value)),
+      h('div', {}, h('strong', {}, next.event.title),
+        h('span', {}, L.timeRange(next.event) + (next.event.place ? ` ${next.event.place}` : '')))]
+    : [h('div', {}, h('span', {}, '次の予定'), h('b', {}, 'なし')),
+      h('div', {}, h('span', {}, '下の「予定を追加」から入れられます'))]));
+
+  const later = L.laterEvents(data.events, time);
+  put('later', ...(later.length
+    ? later.map(({ event, when }) => h('li', {}, h('time', {}, when),
+      h('button', { type: 'button', 'data-act': 'event', 'data-id': event.id }, event.title,
+        event.place && h('small', {}, event.place))))
+    : [h('li', { class: 'empty' }, 'ほかに予定はありません')]));
+  const allDay = L.allDayOn(data.events, today).map((e) => e.title);
+  put('allDay', allDay.length ? `終日：${allDay.join('、')}` : '');
+}
+
+function drawTasks(time) {
+  const a = L.arrangeTasks(data.tasks, time);
+  put('topCount', [
+    a.moreCount ? `ほか${a.moreCount}件` : '',
+    a.visibleCount ? `${a.doneCount}/${a.visibleCount} 完了` : '',
+  ].filter(Boolean).join('、'));
+  put('top3', ...(a.top.length
+    ? a.top.map((t) => taskRow(t, time))
+    : [h('p', { class: 'empty' }, a.doneCount
+      ? '急ぎのタスクはすべて終わりました。'
+      : '期限切れ、星つき、今日までのタスクが、ここに自動で出ます。')]));
+
+  const group = (title, list) => (list.length
+    ? [h('h3', {}, title), h('div', {}, ...list.map((t) => taskRow(t, time)))] : []);
+  const nodes = [...group('今日やること', a.today), ...group('これから', a.upcoming)];
+  if (a.undated.length) {
+    nodes.push(h('details', { open: undatedOpen, id: 'undated' },
+      h('summary', {}, `期限なし ${a.undated.length}件`),
+      h('div', {}, ...a.undated.map((t) => taskRow(t, time)))));
+  }
+  put('tasks', ...(nodes.length ? nodes : [h('p', { class: 'empty' }, 'ほかのタスクはありません。上の欄から追加できます。')]));
+}
+
+function drawHabits(today) {
+  put('habits', ...(data.habits.length
+    ? data.habits.map((x) => {
+      const s = L.habitStatus(x.log, today);
+      const path = HABIT_ICONS.get(x.name);
+      return h('button', { type: 'button', 'data-act': 'habit', 'data-id': x.id, 'aria-pressed': String(s.done) },
+        h('em', { 'aria-hidden': 'true' }, path ? icon(path) : [...x.name][0]),
+        h('span', {}, x.name), h('i', {}, s.label));
+    })
+    : [h('p', { class: 'empty' }, '「編集」から習慣を追加できます。')]));
+}
+
+function drawPlan(time, today) {
+  const date = L.addDays(today, shownDay);
+  put('planTitle', shownDay ? '明日の予定' : '今日の予定');
+  put('dayButton', shownDay ? '今日を見る' : '明日を見る');
+  put('planAllDay', ...L.allDayOn(data.events, date).map((e) =>
+    h('button', { type: 'button', 'data-act': 'event', 'data-id': e.id }, `終日：${e.title}`)));
+
+  const plan = L.layoutDay(data.events, date, time, MIN_EVENT_HEIGHT / HOUR_HEIGHT * 60);
+  const y = (minute) => (minute / 60 - plan.fromHour) * HOUR_HEIGHT;
+  const px = (n) => `${Math.round(n * 10) / 10}px`;
+  const nodes = [];
+  for (let hour = plan.fromHour; hour <= plan.toHour; hour++) {
+    nodes.push(h('div', { class: 'hour', style: { top: px(y(hour * 60)) } }, h('span', {}, `${hour}:00`)));
+  }
+  let bottom = y(plan.toHour * 60);
+  for (const i of plan.items) {
+    const height = (i.shownTo - i.from) / 60 * HOUR_HEIGHT;
+    bottom = Math.max(bottom, y(i.from) + height);
+    const state = { past: '終了 ', on: 'いま ', future: '' }[i.state];
+    nodes.push(h('button', {
+      type: 'button', class: `event ${i.state}`, 'data-act': 'event', 'data-id': i.event.id,
+      style: {
+        top: px(y(i.from)), height: px(height),
+        left: `calc(54px + (100% - 54px) * ${i.column / i.columns})`,
+        width: `calc((100% - 54px) / ${i.columns})`,
+      },
+    }, h('b', {}, i.event.title),
+    h('span', {}, state + L.timeRange(i.event) + (i.event.place ? ` ${i.event.place}` : ''))));
+  }
+  for (const g of plan.gaps) nodes.push(h('div', { class: 'gap', style: { top: px(y(g.at)) } }, g.label));
+  if (!plan.items.length) nodes.push(h('div', { class: 'gap', style: { top: px(HOUR_HEIGHT * 2.5) } }, '予定はありません'));
+  if (plan.nowMinute !== null) nodes.push(h('div', { class: 'now', style: { top: px(y(plan.nowMinute)) } }));
+  $('axis').style.height = px(bottom + 12);
+  put('axis', ...nodes);
+}
+
+function drawNotes(time) {
+  const remind = !isNew && L.needsExport(data.settings, time);
+  put('note', remind
+    ? `${data.settings.lastExportAt ? '最後の書き出しから' : '使い始めてから'}14日以上たちました。データを書き出しておくと安心です。`
+    : '入力した内容は、この端末の中だけに保存されます。');
+  $('exportHint').hidden = !remind;
+  const message = saveFailed && !blocked
+    ? '保存できていません。このまま閉じると、入力した内容が消えます。' : brokenNotice;
+  put('alert', h('span', {}, message),
+    message === brokenNotice && !blocked ? h('button', { type: 'button', 'data-act': 'dismissAlert' }, '閉じる') : '');
+  $('alert').hidden = !message;
+}
+
+function draw() {
+  const time = now();
+  const today = L.dateOf(time);
+  if (lastDate !== today) {
+    shownDay = 0;
+    lastDate = today;
+  }
+  const focus = document.activeElement?.dataset ?? {};
+  const focused = focus.act && focus.id ? { act: focus.act, id: focus.id } : null;
+  drawTop(time, today);
+  drawNext(time, today);
+  drawTasks(time);
+  drawHabits(today);
+  drawPlan(time, today);
+  drawNotes(time);
+  if ($('settings').open) drawSettings();
+  if (focused && document.activeElement === document.body) {
+    [...document.querySelectorAll(`[data-act="${focused.act}"]`)]
+      .find((el) => el.dataset.id === focused.id)?.focus({ preventScroll: true });
+  }
+}
+
+// ---- 入力の画面 ----
+
+let onFormSave;
+let onFormDelete;
+function openForm(title, fields, onSave, onDelete) {
+  $('formTitle').textContent = title;
+  $('fields').replaceChildren(...fields);
+  $('formError').textContent = '';
+  onFormSave = onSave;
+  onFormDelete = onDelete;
+  $('formDelete').hidden = !onDelete;
+  $('formDialog').showModal();
+  placeToast();
+}
+const value = (id) => $(id).value.trim();
+const field = (id, label, type, initial, more = {}) =>
+  h('label', {}, label, h('input', { id, type, value: initial ?? '', maxlength: type === 'text' ? 80 : undefined, autocomplete: 'off', ...more }));
+const clearable = (id, label, type, initial, what) =>
+  h('div', { class: 'clear' }, field(id, label, type, initial),
+    h('button', { type: 'button', class: 'text', 'data-clear': id, 'aria-label': `${what}を消す` }, '消す'));
+
+function editEvent(event) {
+  let start = event?.start;
+  let end = event?.end;
+  if (!event) {
+    const time = now();
+    const today = L.dateOf(time);
+    // 次の正時から1時間。22時以降は日付をまたがないようにする
+    const hour = shownDay ? 9 : Math.min(22, Number(time.slice(11, 13)) + 1);
+    const at = (n) => `${L.addDays(today, shownDay)}T${String(n).padStart(2, '0')}:00`;
+    start = at(hour);
+    end = at(hour + 1);
+  }
+  let endDate = L.dateOf(end);
+  // 終日で0:00終わりの予定は、最終日の翌日ではなく最終日を見せる
+  if (event?.allDay && L.timeOf(end) === '00:00' && endDate > L.dateOf(start)) endDate = L.addDays(endDate, -1);
+  const allDay = h('input', { id: 'fAllDay', type: 'checkbox', checked: event?.allDay === true });
+  const startTime = field('fStartTime', '開始の時刻', 'time', event?.allDay ? '09:00' : L.timeOf(start));
+  const endTime = field('fEndTime', '終了の時刻', 'time', event?.allDay ? '10:00' : L.timeOf(end));
+  const showTimes = () => { startTime.hidden = endTime.hidden = allDay.checked; };
+  allDay.addEventListener('change', showTimes);
+  showTimes();
+  const startDate = field('fStart', '開始の日付', 'date', L.dateOf(start));
+  const endDateField = field('fEnd', '終了の日付', 'date', endDate);
+  // 開始日を動かしたら、終了日も同じ日数だけ動かす
+  let previous = L.dateOf(start);
+  startDate.querySelector('input').addEventListener('change', ({ target }) => {
+    if (!isDate(target.value)) return;
+    if (isDate($('fEnd').value)) $('fEnd').value = L.addDays($('fEnd').value, L.daysBetween(previous, target.value));
+    previous = target.value;
+  });
+
+  openForm(event ? '予定を編集' : '予定を追加', [
+    field('fTitle', '予定', 'text', event?.title),
+    h('label', { class: 'toggle' }, allDay, '終日'),
+    h('div', { class: 'two' }, startDate, startTime),
+    h('div', { class: 'two' }, endDateField, endTime),
+    field('fPlace', '場所(なくても可)', 'text', event?.place),
+  ], () => {
+    const title = value('fTitle');
+    if (!title) return '予定の名前を入れてください';
+    if (!isDate(value('fStart')) || !isDate(value('fEnd'))) return '日付を入れてください';
+    const whole = allDay.checked;
+    if (!whole && (!isTime(value('fStartTime')) || !isTime(value('fEndTime')))) return '時刻を入れてください';
+    const from = `${value('fStart')}T${whole ? '00:00' : value('fStartTime')}`;
+    const to = `${value('fEnd')}T${whole ? '23:59' : value('fEndTime')}`;
+    if (to <= from) return '終了は開始より後にしてください';
+    const next = { title, start: from, end: to, allDay: whole, place: value('fPlace') };
+    change((d) => {
+      const target = event && d.events.find((e) => e.id === event.id);
+      if (target) Object.assign(target, next);
+      else d.events.push({ id: newId(), ...next, source: 'manual' });
+    }, event && '予定を変更しました');
+  }, event && (() => change((d) => { d.events = d.events.filter((e) => e.id !== event.id); }, '予定を削除しました')));
+}
+
+function editTask(task) {
+  openForm('タスクを編集', [
+    field('fTitle', 'タスク', 'text', task.title),
+    h('div', { class: 'two' },
+      clearable('fDate', '期限(なくても可)', 'date', task.dueDate, '期限'),
+      clearable('fTime', '時刻(なくても可)', 'time', task.dueTime, '時刻')),
+  ], () => {
+    const title = value('fTitle');
+    const dueDate = value('fDate') || null;
+    const dueTime = value('fTime') || null;
+    if (!title) return 'タスクの名前を入れてください';
+    if (dueTime && !dueDate) return '時刻を使うときは、期限の日付も入れてください';
+    if ((dueDate && !isDate(dueDate)) || (dueTime && !isTime(dueTime))) return '期限を確かめてください';
+    change((d) => {
+      const target = d.tasks.find((t) => t.id === task.id);
+      if (target) Object.assign(target, { title, dueDate, dueTime });
+    }, 'タスクを変更しました');
+  }, () => change((d) => { d.tasks = d.tasks.filter((t) => t.id !== task.id); }, 'タスクを削除しました'));
+}
+
+function editHabits() {
+  const old = data.habits;
+  const slots = Array.from({ length: MAX_HABITS }, (_, i) => i);
+  openForm(`習慣を編集(${MAX_HABITS}つまで)`, [
+    h('p', { class: 'sub' }, `名前は${MAX_HABIT_NAME}字まで。名前を変えても記録は残ります。空にすると、その習慣と記録を消します。`),
+    ...slots.map((i) => field(`fHabit${i}`, `習慣 ${i + 1}`, 'text', old[i]?.name, { maxlength: MAX_HABIT_NAME })),
+  ], () => {
+    const names = slots.map((i) => value(`fHabit${i}`));
+    if (names.some((n) => [...n].length > MAX_HABIT_NAME)) return `名前は${MAX_HABIT_NAME}字までにしてください`;
+    change((d) => {
+      d.habits = slots.filter((i) => names[i]).map((i) => {
+        const current = old[i] && d.habits.find((x) => x.id === old[i].id);
+        return { id: current?.id ?? newId(), name: names[i], log: current?.log ?? [] };
+      });
+    }, '習慣を変更しました');
+  });
+}
+
+function editExam() {
+  const { exam } = data;
+  openForm('試験日', [
+    field('fTitle', '試験の名前', 'text', exam?.name),
+    field('fDate', '日付', 'date', exam?.date),
+  ], () => {
+    const name = value('fTitle');
+    const date = value('fDate');
+    if (!name || !isDate(date)) return '名前と日付を入れてください';
+    change((d) => { d.exam = { name, date }; }, exam && '試験日を変更しました');
+  }, exam && (() => change((d) => { d.exam = null; }, '試験日を削除しました')));
+}
+
+let onConfirm;
+function confirmWith(title, body, ok, action) {
+  $('confirmTitle').textContent = title;
+  $('confirmBody').textContent = body;
+  $('confirmOk').textContent = ok;
+  onConfirm = action;
+  $('confirm').showModal();
+  placeToast();
+}
+
+// ---- 設定、書き出し、読み込み ----
+
+let persistState = '確認中';
+const showTime = (s) => `${L.monthDay(L.dateOf(s))} ${L.timeOf(s)}`;
+
+function drawSettings() {
+  put('setHabits', data.habits.map((x) => x.name).join('、') || 'なし');
+  put('setExam', data.exam ? `${data.exam.name} ${L.monthDay(data.exam.date)}` : 'なし');
+  put('setExport', `最後に書き出した日：${data.settings.lastExportAt ? showTime(data.settings.lastExportAt) : 'まだありません'}`);
+  put('setPersist', `保存領域の保護：${persistState}`);
+  $('brokenBox').hidden = !brokenKeys().length;
+}
+
+function openSettings() {
+  $('exportBox').hidden = true;
+  $('exportText').value = '';
+  $('loadBox').hidden = true;
+  $('loadText').value = '';
+  $('setMessage').textContent = '';
+  drawSettings();
+  $('settings').showModal();
+  placeToast();
+}
+
+/** 書き出す内容には、この書き出しの日時も入れておく */
+function exportText(time) {
+  return JSON.stringify({ ...data, settings: { ...data.settings, lastExportAt: time } }, null, 1);
+}
+function exported(time) {
+  change((d) => { d.settings.lastExportAt = time; });
+}
+
+function showExportText(text, message = '') {
+  $('exportText').value = text;
+  $('exportBox').hidden = false;
+  $('setMessage').textContent = message;
+  $('exportBox').scrollIntoView({ block: 'nearest' });
+}
+
+let textExportTime = null; // 文字で出した内容が、いまのデータの書き出しかどうか
+function exportAsText(message) {
+  textExportTime = now();
+  showExportText(exportText(textExportTime), message);
+}
+
+async function exportFile() {
+  $('setMessage').textContent = '';
+  const time = now();
+  const file = new File([exportText(time)], `today-dashboard-${L.dateOf(time)}.json`, { type: 'application/json' });
+  if (!navigator.canShare?.({ files: [file] })) {
+    exportAsText('この環境ではファイルにできません。下の文字をコピーして残してください。');
     return;
   }
   try {
-    const reg = await navigator.serviceWorker.register('sw.js');
-    const worker = reg.installing;
-    if (worker && !reg.active) {
-      worker.addEventListener('statechange', () => {
-        if (worker.state === 'redundant') {
-          show('offline', '× 準備に失敗しました。通信を確かめて、開き直してください');
-        }
-      });
-    }
-  } catch {
-    // 機内モードでは登録の確認に失敗することがある。準備済みなら下で分かる
-    if (!(await navigator.serviceWorker.getRegistration())) {
-      show('offline', '× 準備に失敗しました。通信を確かめて、開き直してください');
-      return;
-    }
-  }
-  await navigator.serviceWorker.ready;
-  show('offline', '○ 準備ができました。機内モードで開き直してください');
-}
-
-function showNetwork() {
-  show('net', navigator.onLine ? 'いまの通信：あり' : 'いまの通信：なし(この状態で起動できていれば成功です)');
-}
-addEventListener('online', showNetwork);
-addEventListener('offline', showNetwork);
-
-// 5 コピーした文字の取り込み。読んだ文字は保存せず、文字としてだけ表示する
-function showRead(text, how) {
-  const lines = text.split(/\r\n|\r|\n/).length;
-  const tabs = text.split('\t').length - 1;
-  show('read', `○ ${how}で読めました(${[...text].length}文字、${lines}行、タブ${tabs}個)`);
-  $('content').textContent = text;
-  $('content').hidden = false;
-}
-
-function openPaste(message) {
-  show('read', message);
-  $('content').hidden = true;
-  $('pasteBox').hidden = false;
-}
-
-$('import').addEventListener('click', async () => {
-  try {
-    const text = await navigator.clipboard.readText();
-    if (text) {
-      $('pasteBox').hidden = true;
-      showRead(text, '「取り込む」');
-    } else {
-      openPaste('コピーした文字が見つかりません。文字をコピーしてから、もう一度押してください');
-    }
+    await navigator.share({ files: [file] });
+    exported(time);
+    toast('書き出しました');
   } catch (error) {
-    openPaste(`「取り込む」では読めませんでした(${error.name})。下の貼り付け欄を使ってください`);
+    if (error.name === 'AbortError') return; // 利用者が共有シートを閉じた
+    exportAsText('ファイルに書き出せませんでした。下の文字をコピーして残してください。');
   }
-});
-$('showPaste').addEventListener('click', () => {
-  openPaste('');
-  $('paste').focus();
-});
-$('readPaste').addEventListener('click', () => {
-  const text = $('paste').value;
-  if (text) showRead(text, '貼り付け欄');
-  else openPaste('貼り付け欄が空です');
-});
+}
 
-restore();
-requestPersistence();
-showNetwork();
-prepareOffline();
+async function copyExport() {
+  const time = textExportTime;
+  try {
+    await navigator.clipboard.writeText($('exportText').value);
+    if (time) exported(time);
+    toast('コピーしました。「メモ」などに貼り付けてください');
+  } catch {
+    $('exportText').focus();
+    $('exportText').select();
+    $('setMessage').textContent = 'コピーできませんでした。上の文字を長押しして「すべてを選択」「コピー」をしてください。';
+  }
+}
+
+function loadFrom(text) {
+  $('setMessage').textContent = '';
+  let next;
+  try {
+    next = parseData(text, now());
+  } catch (error) {
+    if (!(error instanceof DataError)) throw error;
+    $('setMessage').textContent = `読み込めませんでした。${error.message}。いまの内容は変わっていません。`;
+    return;
+  }
+  const count = (d) => `予定${d.events.length}件、タスク${d.tasks.length}件、習慣${d.habits.length}件`;
+  confirmWith('データを置き換えますか?', `いまの内容(${count(data)})を消して、読み込んだ内容(${count(next)})にします。`, '置き換える', () => {
+    $('settings').close();
+    change(() => { data = next; }, 'データを読み込みました');
+  });
+}
+
+// ---- 操作 ----
+
+const find = (list, id) => list.find((x) => x.id === id);
+const actions = {
+  check(id) {
+    const task = find(data.tasks, id);
+    if (!task) return;
+    const finish = !task.completedOn;
+    const message = !finish ? '未完了に戻しました'
+      : task.source === 'import' ? '完了しました。リマインダーでも完了にしてください' : '完了しました';
+    change((d) => {
+      const target = find(d.tasks, id);
+      if (target) target.completedOn = finish ? L.dateOf(now()) : null;
+    }, message);
+  },
+  star: (id) => change((d) => {
+    const target = find(d.tasks, id);
+    if (target) target.starred = !target.starred;
+  }),
+  habit: (id) => change((d) => {
+    const target = find(d.habits, id);
+    const today = L.dateOf(now());
+    if (target) target.log = target.log.includes(today) ? target.log.filter((x) => x !== today) : [...target.log, today];
+  }, '習慣を変更しました'),
+  task: (id) => { const task = find(data.tasks, id); if (task) editTask(task); },
+  event: (id) => { const event = find(data.events, id); if (event) editEvent(event); },
+  dismissAlert: () => { brokenNotice = ''; draw(); },
+  addEvent: () => editEvent(),
+  day: () => { shownDay = shownDay ? 0 : 1; draw(); },
+  habits: editHabits,
+  exam: editExam,
+  settings: openSettings,
+  export: exportFile,
+  exportText: () => exportAsText(''),
+  copyExport,
+  exportBroken() {
+    textExportTime = null;
+    showExportText(brokenKeys().map((k) => localStorage.getItem(k)).join('\n\n'));
+  },
+  load: () => $('loadFile').click(),
+  loadText: () => { $('loadBox').hidden = false; $('loadText').focus(); },
+  readLoadText: () => loadFrom($('loadText').value),
+};
+
+document.addEventListener('click', ({ target }) => {
+  const button = target.closest('button');
+  if (!button) return;
+  if (button.dataset.act) actions[button.dataset.act](button.dataset.id);
+  else if (button.dataset.clear) $(button.dataset.clear).value = '';
+  else if ('close' in button.dataset) button.closest('dialog').close();
+});
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const error = onFormSave();
+  $('formError').textContent = error ?? '';
+  if (!error) $('formDialog').close();
+});
+$('formDelete').addEventListener('click', () => {
+  $('formDialog').close();
+  onFormDelete();
+});
+$('confirmOk').addEventListener('click', () => {
+  $('confirm').close();
+  onConfirm();
+});
+$('quick').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = value('quickTitle');
+  if (!title) return $('quickTitle').focus();
+  $('quickTitle').value = '';
+  change((d) => d.tasks.push({
+    id: newId(), title, dueDate: L.dateOf(now()), dueTime: null, starred: false, completedOn: null, source: 'manual',
+  }));
+});
+$('loadFile').addEventListener('change', async ({ target }) => {
+  const [file] = target.files;
+  if (!file) return;
+  try {
+    loadFrom(await file.text());
+  } catch {
+    $('setMessage').textContent = 'ファイルを開けませんでした。いまの内容は変わっていません。';
+  }
+  target.value = '';
+});
+$('undo').addEventListener('click', () => {
+  if (!undoTo) return;
+  data = undoTo;
+  save();
+  hideToast();
+  draw();
+});
+// 画面を閉じるとき、その中に置いた「元に戻す」が一緒に隠れないようにする
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('close', placeToast);
+}
+document.addEventListener('toggle', (e) => {
+  if (e.target.id === 'undated') undatedOpen = e.target.open;
+}, true);
+
+// ---- 起動 ----
+
+function tick() {
+  draw();
+  setTimeout(tick, 60000 - Date.now() % 60000 + 50);
+}
+const refresh = () => { syncFromStorage(); draw(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+addEventListener('storage', refresh);
+
+function showIntro() {
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const lines = standalone ? [
+    '予定は「予定を追加」、タスクは「今日のタスクを追加」から入れます。どちらも下へ送ったところにあります。',
+    '右上の「試験日を設定」で、試験までの日数が出ます。',
+    '入力した内容は、このiPadの中だけに保存されます。ときどき「設定」から書き出しておくと安心です。',
+  ] : [
+    'いまはSafariの中で開いています。Safariとホーム画面のアプリでは、保存場所が別です。',
+    '入力を始める前に、共有ボタンから「ホーム画面に追加」をして、ホーム画面のアイコンから開いてください。',
+  ];
+  $('introTitle').textContent = standalone ? 'はじめに' : '先にホーム画面へ追加してください';
+  $('introBody').replaceChildren(...lines.map((s) => h('p', {}, s)));
+  $('introOk').textContent = standalone ? 'はじめる' : 'わかりました';
+  $('intro').addEventListener('close', () => {
+    if (standalone) {
+      isNew = false;
+      save();
+      draw();
+    }
+  }, { once: true });
+  $('intro').showModal();
+}
+
+readStorage();
+tick();
+if (isNew) showIntro();
+
+try {
+  persistState = (await navigator.storage.persist()) ? '認められました' : '認められていません。ときどき書き出しておいてください';
+} catch {
+  persistState = 'この環境では確認できません。ときどき書き出しておいてください';
+}
+if ($('settings').open) drawSettings();
+
+navigator.serviceWorker?.register('sw.js').catch(() => { /* 機内モードでは失敗する。保存済みの版で動く */ });

@@ -2,9 +2,9 @@
 
 // 公開するファイルを変えたら、必ずこの番号も変える
 const PREFIX = 'today-dashboard:';
-const CACHE = PREFIX + 'stage0-1';
+const CACHE = PREFIX + 'stage1-1';
 const FILES = [
-  './', 'style.css', 'app.js', 'manifest.webmanifest',
+  './', 'style.css', 'app.js', 'logic.js', 'data.js', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png',
 ];
 
