@@ -1,7 +1,7 @@
 'use strict';
 
 // 公開するファイルを変えたら、CHECKEDの全ファイルとここの版を、同じものに変える
-const VERSION = '段階3-1';
+const VERSION = '段階4-1';
 const PREFIX = 'today-dashboard:';
 const CACHE = PREFIX + VERSION;
 // 中に版が書いてあるファイル。公開の直後は新旧がまざることがあるので、版がそろうまで切り替えない

@@ -1,4 +1,4 @@
-// 版：段階3-1
+// 版：段階4-1
 import * as L from './logic.js';
 import { emptyData, isDate, isTime, MAX_HABITS, MAX_HABIT_NAME, newId, parseData, DataError } from './data.js';
 
@@ -6,8 +6,11 @@ import { applyImport, countImported, ImportError, parseImport } from './import.j
 
 const KEY = 'today-dashboard:data';
 const BROKEN = 'today-dashboard:broken-';
+// 時間軸の寸法(px)。文字が標準より大きいときは、同じ割合で広げる
 const HOUR_HEIGHT = 60;
 const MIN_EVENT_HEIGHT = 44;
+const AXIS_GUTTER = 54;
+const STANDARD_FONT = 17;
 
 const $ = (id) => document.getElementById(id);
 const now = () => L.stamp(new Date());
@@ -158,10 +161,11 @@ function hideToast() {
 function toast(message, undo = null) {
   hideToast();
   undoTo = undo;
-  $('toastText').textContent = message;
+  $('toastText').textContent = '';
   $('undo').hidden = !undo;
   placeToast();
   $('toast').hidden = false;
+  $('toastText').textContent = message; // 出してから文字を入れると、VoiceOverで読まれやすい
   toastTimer = setTimeout(hideToast, 7000);
 }
 
@@ -270,30 +274,35 @@ function drawPlan(time, today) {
     h('button', { type: 'button', 'data-act': 'event', 'data-id': e.id }, `終日：${e.title}`)));
 
   const plan = L.layoutDay(data.events, date, time, MIN_EVENT_HEIGHT / HOUR_HEIGHT * 60);
-  const y = (minute) => (minute / 60 - plan.fromHour) * HOUR_HEIGHT;
+  const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / STANDARD_FONT);
+  const hourHeight = HOUR_HEIGHT * scale;
+  const y = (minute) => (minute / 60 - plan.fromHour) * hourHeight;
   const px = (n) => `${Math.round(n * 10) / 10}px`;
   const nodes = [];
   for (let hour = plan.fromHour; hour <= plan.toHour; hour++) {
-    nodes.push(h('div', { class: 'hour', style: { top: px(y(hour * 60)) } }, h('span', {}, `${hour}:00`)));
+    nodes.push(h('div', { class: 'hour', 'aria-hidden': 'true', style: { top: px(y(hour * 60)) } }, h('span', {}, `${hour}:00`)));
   }
   let bottom = y(plan.toHour * 60);
+  const entries = []; // 読み上げの順番が時刻どおりになるよう、並べてから入れる
   for (const i of plan.items) {
-    const height = (i.shownTo - i.from) / 60 * HOUR_HEIGHT;
+    const height = (i.shownTo - i.from) / 60 * hourHeight;
     bottom = Math.max(bottom, y(i.from) + height);
     const state = { past: '終了 ', on: 'いま ', future: '' }[i.state];
-    nodes.push(h('button', {
+    entries.push([i.from, h('button', {
       type: 'button', class: `event ${i.state}`, 'data-act': 'event', 'data-id': i.event.id,
       style: {
         top: px(y(i.from)), height: px(height),
-        left: `calc(54px + (100% - 54px) * ${i.column / i.columns})`,
-        width: `calc((100% - 54px) / ${i.columns})`,
+        left: `calc(var(--gutter) + (100% - var(--gutter)) * ${i.column / i.columns})`,
+        width: `calc((100% - var(--gutter)) / ${i.columns})`,
       },
     }, h('b', {}, i.event.title),
-    h('span', {}, state + L.timeRange(i.event) + (i.event.place ? ` ${i.event.place}` : ''))));
+    h('span', {}, state + L.timeRange(i.event) + (i.event.place ? ` ${i.event.place}` : '')))]);
   }
-  for (const g of plan.gaps) nodes.push(h('div', { class: 'gap', style: { top: px(y(g.at)) } }, g.label));
-  if (!plan.items.length) nodes.push(h('div', { class: 'gap', style: { top: px(HOUR_HEIGHT * 2.5) } }, '予定はありません'));
+  for (const g of plan.gaps) entries.push([g.from, h('div', { class: 'gap', style: { top: px(y(g.at)) } }, g.label)]);
+  nodes.push(...entries.sort((a, b) => a[0] - b[0]).map(([, node]) => node));
+  if (!plan.items.length) nodes.push(h('div', { class: 'gap', style: { top: px(hourHeight * 2.5) } }, '予定はありません'));
   if (plan.nowMinute !== null) nodes.push(h('div', { class: 'now', style: { top: px(y(plan.nowMinute)) } }));
+  $('axis').style.setProperty('--gutter', px(AXIS_GUTTER * scale));
   $('axis').style.height = px(bottom + 12);
   put('axis', ...nodes);
 }
