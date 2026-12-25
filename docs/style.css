@@ -1,4 +1,4 @@
-/* 版：段階5-2 */
+/* 版：段階5-3 */
 /* 色は仕様書6章の表をここだけで定義する。--hiは設定で選んだ強調の色に置き換わる */
 @property --hi { syntax: "<color>"; inherits: true; initial-value: #7df0a6; }
 /* 丸い書体。どの端末でも同じ形になるよう、自分のページに置く。数字と英字だけ別の書体を使う */
@@ -128,12 +128,13 @@ main {
 
 /* 日付、次の予定まで、要約、試験 */
 .top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 6px; }
-.when { margin-bottom: 1px; }
+.when, #summary { font-size: .9375rem; }
+.when { margin-bottom: 2px; }
 #date { margin-right: .6em; }
-h1 { font-size: 2.8rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+h1 { font-size: 2.2rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
 h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
-[data-cols="2"] h1 { font-size: 2.3rem; }
-[data-cols="1"] h1 { font-size: 1.75rem; }
+[data-cols="2"] h1 { font-size: 1.9rem; }
+[data-cols="1"] h1 { font-size: 1.5rem; }
 #summary { line-height: 1.4; }
 #summary span { display: inline-block; }
 #summary span, #summary b { white-space: normal; }
@@ -225,7 +226,7 @@ h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 .hour { position: absolute; left: 0; right: 0; color: var(--sub); transform: translateY(-50%); }
 .hour::after { content: ""; position: absolute; left: var(--gutter); right: 0; top: 50%; border-top: 1px solid #ffffff24; }
 .hour.covered::after { display: none; }
-.event { position: absolute; z-index: 1; padding: 0 12px; text-align: left; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 9px; border: 1px solid transparent; background: #aebdc03d padding-box; border-radius: 13px; box-shadow: inset 0 0 0 2px #ffffff26, inset 2px 2px 1px #ffffff66, inset -2px -2px 1px #ffffff33; transition: background .9s; }
+.event { position: absolute; z-index: 1; padding: 0 10px; text-align: left; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 9px; border: 1px solid transparent; background: #aebdc03d padding-box; border-radius: 13px; box-shadow: inset 0 0 0 2px #ffffff26, inset 2px 2px 1px #ffffff66, inset -2px -2px 1px #ffffff33; transition: background .9s; }
 .event.tall { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: center; }
 .event b, .event span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .event b { font-size: .9375rem; font-weight: 700; }
@@ -234,7 +235,7 @@ h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 .event.past b { color: var(--sub); font-weight: 500; }
 .event.on { background-color: color-mix(in srgb, var(--hi) 26%, #0b0e0fb3); }
 .event.on b { color: var(--hi); }
-.gap { position: absolute; left: calc(var(--gutter) + 12px); color: var(--sub); transform: translateY(-50%); transition: top 1.9s var(--soft); }
+.gap { position: absolute; left: calc(var(--gutter) + 11px); color: var(--sub); transform: translateY(-50%); transition: top 1.9s var(--soft); }
 .now { position: absolute; left: var(--gutter); right: 0; z-index: 2; border-top: 2px solid var(--hi); box-shadow: 0 0 8px var(--glow); transition: top 1.9s var(--soft); pointer-events: none; }
 .now.dot { right: auto; }
 .now::before { content: ""; position: absolute; left: -6px; top: -7px; width: 12px; height: 12px; border-radius: 50%; background: var(--hi); }
