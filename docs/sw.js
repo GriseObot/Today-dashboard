@@ -1,17 +1,28 @@
 'use strict';
 
-// 公開するファイルを変えたら、必ずこの番号も変える
+// 公開するファイルを変えたら、CHECKEDの全ファイルとここの版を、同じものに変える
+const VERSION = '段階1-3';
 const PREFIX = 'today-dashboard:';
-const CACHE = PREFIX + 'stage1-2';
-const FILES = [
-  './', 'style.css', 'app.js', 'logic.js', 'data.js', 'manifest.webmanifest',
-  'icon-180.png', 'icon-192.png', 'icon-512.png',
-];
+const CACHE = PREFIX + VERSION;
+// 中に版が書いてあるファイル。公開の直後は新旧がまざることがあるので、版がそろうまで切り替えない
+const CHECKED = ['./', 'style.css', 'app.js', 'logic.js', 'data.js'];
+const OTHERS = ['manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+
+async function download(file) {
+  const response = await fetch(new Request(file, { cache: 'reload' }));
+  if (!response.ok) throw new Error(`${file}を取得できません`);
+  if (CHECKED.includes(file) && !(await response.clone().text()).includes(VERSION)) {
+    throw new Error(`${file}がまだ古い版です`);
+  }
+  return [file, response];
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
+    // 全部そろってから保存する。失敗したら今の版のまま動き、次に開いたときにやり直す
+    const files = await Promise.all([...CHECKED, ...OTHERS].map(download));
     const cache = await caches.open(CACHE);
-    await cache.addAll(FILES.map((file) => new Request(file, { cache: 'reload' })));
+    await Promise.all(files.map(([file, response]) => cache.put(file, response)));
     await self.skipWaiting();
   })());
 });

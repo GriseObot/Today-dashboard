@@ -1,3 +1,4 @@
+// 版：段階1-3
 import * as L from './logic.js';
 import { emptyData, isDate, isTime, MAX_HABITS, MAX_HABIT_NAME, newId, parseData, DataError } from './data.js';
 
@@ -178,6 +179,7 @@ function change(edit, message) {
 let shownDay = 0; // 時間軸に出す日。0は今日、1は明日
 let undatedOpen = false;
 let lastDate = null;
+let updateReady = false;
 
 function taskRow(t, time) {
   const due = L.dueLabel(t, time);
@@ -302,9 +304,14 @@ function drawNotes(time) {
   $('exportHint').hidden = !remind;
   const message = saveFailed && !blocked
     ? '保存できていません。このまま閉じると、入力した内容が消えます。' : brokenNotice;
-  put('alert', h('span', {}, message),
-    message === brokenNotice && !blocked ? h('button', { type: 'button', 'data-act': 'dismissAlert' }, '閉じる') : '');
-  $('alert').hidden = !message;
+  if (message) {
+    put('alert', h('span', {}, message),
+      message === brokenNotice && !blocked ? h('button', { type: 'button', 'data-act': 'dismissAlert' }, '閉じる') : '');
+  } else if (updateReady) {
+    put('alert', h('span', {}, '新しい版があります。入力した内容は残ります。'),
+      h('button', { type: 'button', 'data-act': 'update' }, '更新する'));
+  }
+  $('alert').hidden = !message && !updateReady;
 }
 
 function draw() {
@@ -585,6 +592,7 @@ const actions = {
   }, '習慣を変更しました'),
   task: (id) => { const task = find(data.tasks, id); if (task) editTask(task); },
   event: (id) => { const event = find(data.events, id); if (event) editEvent(event); },
+  update: () => location.reload(),
   dismissAlert: () => { brokenNotice = ''; draw(); },
   addEvent: () => editEvent(),
   day: () => { shownDay = shownDay ? 0 : 1; draw(); },
@@ -702,4 +710,19 @@ try {
 }
 if ($('settings').open) drawSettings();
 
-navigator.serviceWorker?.register('sw.js').catch(() => { /* 機内モードでは失敗する。保存済みの版で動く */ });
+if (navigator.serviceWorker) {
+  // 初めて開いたときの準備完了は、更新ではないので知らせない
+  let hadVersion = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    updateReady = hadVersion;
+    hadVersion = true;
+    draw();
+  });
+  try {
+    const registration = await navigator.serviceWorker.register('sw.js');
+    // 閉じずに使い続けても、画面に戻ったときに新しい版を探す
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) registration.update().catch(() => {});
+    });
+  } catch { /* 機内モードでは失敗する。保存済みの版で動く */ }
+}
