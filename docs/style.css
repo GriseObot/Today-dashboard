@@ -1,6 +1,11 @@
-/* 版：段階5-1 */
+/* 版：段階5-2 */
 /* 色は仕様書6章の表をここだけで定義する。--hiは設定で選んだ強調の色に置き換わる */
 @property --hi { syntax: "<color>"; inherits: true; initial-value: #7df0a6; }
+/* 丸い書体。どの端末でも同じ形になるよう、自分のページに置く。数字と英字だけ別の書体を使う */
+@font-face { font-family: Maru; font-weight: 500; font-display: block; src: url(maru-500.woff2) format("woff2"); }
+@font-face { font-family: Maru; font-weight: 700; font-display: block; src: url(maru-700.woff2) format("woff2"); }
+@font-face { font-family: Maru; font-weight: 500; font-display: block; src: url(maru-num-500.woff2) format("woff2"); unicode-range: U+20-7E, U+D7, U+2013-2014; }
+@font-face { font-family: Maru; font-weight: 700; font-display: block; src: url(maru-num-700.woff2) format("woff2"); unicode-range: U+20-7E, U+D7, U+2013-2014; }
 :root {
   color-scheme: dark;
   --bg: #0d1011;
@@ -17,7 +22,7 @@
   --soft: cubic-bezier(.22, .9, .25, 1);
   --gentle: cubic-bezier(.3, 1.18, .4, 1);
   --spring: cubic-bezier(.3, 1.45, .5, 1);
-  --small: max(13px, .8125rem);
+  --small: max(14px, .84rem);
 }
 :root.ready { transition: --hi .9s; }
 
@@ -31,14 +36,15 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(-
 body {
   margin: 0;
   color: var(--ink);
-  font: 1rem/1.45 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font: 500 1rem/1.45 Maru, ui-rounded, "Hiragino Maru Gothic ProN", -apple-system, "Hiragino Sans", sans-serif;
+  font-synthesis: none;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   overflow-x: clip;
 }
 h1, h2, h3, p { margin: 0; }
-h2 { font-size: 1.0625rem; font-weight: 600; }
-h3 { font-size: .875rem; font-weight: 600; color: var(--sub); margin-top: 12px; }
+h2 { font-size: 1.125rem; font-weight: 700; }
+h3 { font-size: .875rem; font-weight: 700; color: var(--sub); margin-top: 12px; }
 button, input, textarea { font: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; min-height: 44px; min-width: 44px; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -56,7 +62,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-main { text-shadow: 0 1px 3px #000b; }
+main { text-shadow: 0 0 7px #000a; } /* 強い影は文字のふちを角ばらせるので、広くぼかす */
 
 /* 数字の回転。飾りの文字は::beforeで出し、読み上げは.srだけに任せる */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -77,16 +83,16 @@ main { text-shadow: 0 1px 3px #000b; }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 44px; }
 .head > div { display: flex; align-items: center; gap: 8px; }
 .sub { color: var(--sub); font-size: .9375rem; }
-.text { background: var(--button); border-radius: 99px; padding: 0 16px; font-size: .9375rem; font-weight: 600; box-shadow: var(--edge); flex: none; transition: transform .7s var(--spring), background .4s; }
+.text { background: var(--button); border-radius: 99px; padding: 0 16px; font-size: .9375rem; font-weight: 700; box-shadow: var(--edge); flex: none; transition: transform .7s var(--spring), background .4s; }
 .text:active { transform: scale(1.06); background: #ffffff47; }
-.primary { background: var(--hi); color: var(--dark); border-radius: 99px; padding: 0 20px; font-weight: 600; flex: none; }
+.primary { background: var(--hi); color: var(--dark); border-radius: 99px; padding: 0 20px; font-weight: 700; flex: none; }
 .empty { color: var(--sub); font-size: .9375rem; padding: 10px 0; }
-.error { color: var(--hi); font-size: .875rem; font-weight: 600; margin-top: 10px; }
+.error { color: var(--hi); font-size: .875rem; font-weight: 700; margin-top: 10px; }
 .error:empty { display: none; }
 .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--well); border-radius: 99px; padding: 3px; }
 .seg::before { content: ""; position: absolute; inset: 3px 50% 3px 3px; border-radius: 99px; background: #ffffff2b; box-shadow: var(--edge), 0 3px 8px #0004; transition: transform 1s var(--gentle); }
 .seg.second::before { transform: translateX(100%); }
-.seg button { position: relative; font-size: .9375rem; font-weight: 600; padding: 0 6px; transition: color .6s; }
+.seg button { position: relative; font-size: .9375rem; font-weight: 700; padding: 0 6px; transition: color .6s; }
 .seg [aria-pressed=true] { color: var(--hi); }
 .dial { position: relative; flex: none; aspect-ratio: 1; max-width: 100%; }
 .dial svg { width: 100%; height: 100%; overflow: visible; stroke-width: 13; }
@@ -124,19 +130,19 @@ main {
 .top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 6px; }
 .when { margin-bottom: 1px; }
 #date { margin-right: .6em; }
-h1 { font-size: 2.8rem; line-height: 1.2; font-weight: 600; letter-spacing: -.03em; }
+h1 { font-size: 2.8rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
 h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 [data-cols="2"] h1 { font-size: 2.3rem; }
 [data-cols="1"] h1 { font-size: 1.75rem; }
 #summary { line-height: 1.4; }
 #summary span { display: inline-block; }
 #summary span, #summary b { white-space: normal; }
-#summary b { color: var(--hi); font-weight: 500; }
+#summary b { color: var(--hi); }
 #summary b.late { font-weight: 700; }
 .side { display: flex; align-items: center; gap: 12px; flex: none; }
 #exam { border-radius: 22px; padding: 8px 18px; text-align: right; line-height: 1.35; max-width: 15em; }
 #examName { display: block; font-size: .9375rem; color: var(--sub); }
-#exam b { font-size: 1.25rem; font-weight: 600; }
+#exam b { font-size: 1.25rem; font-weight: 700; }
 #gear { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 #gear svg { width: 25px; height: 25px; stroke-width: 1.7; }
 [data-cols="1"] .top { align-items: flex-start; flex-wrap: wrap; }
@@ -150,11 +156,11 @@ h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 .next .head { align-self: stretch; }
 .next .dial { width: 10rem; }
 .next .value { filter: drop-shadow(0 0 5px #ffffff80); }
-.next .dial strong { font-size: 3.25rem; font-weight: 300; letter-spacing: -.03em; line-height: 1.15; }
-.next .dial strong.long { font-size: 2.2rem; font-weight: 400; }
+.next .dial strong { font-size: 3.1rem; font-weight: 500; letter-spacing: -.03em; line-height: 1.15; }
+.next .dial strong.long { font-size: 2rem; }
 .next .dial .unit { font-size: 1.0625rem; font-weight: 500; letter-spacing: 0; }
 .what { margin-block: auto; text-wrap: balance; }
-.what strong { display: block; font-weight: 600; }
+.what strong { display: block; font-weight: 700; }
 
 /* タスクの行 */
 .top3 { grid-area: top3; display: flex; flex-direction: column; }
@@ -162,9 +168,9 @@ h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 .row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; border-bottom: 1px solid var(--line); min-height: 60px; overflow: hidden; }
 .row:last-child { border: 0; }
 .row .name { text-align: left; padding: 7px 0; line-height: 1.35; }
-.name span { font-weight: 500; background: linear-gradient(currentColor, currentColor) 0 55% / 0 1.5px no-repeat; transition: background-size .9s var(--soft), opacity .6s; }
+.name span { font-size: 1.0625rem; background: linear-gradient(currentColor, currentColor) 0 55% / 0 1.5px no-repeat; transition: background-size .9s var(--soft), opacity .6s; }
 .done .name span { background-size: 100% 1.5px; opacity: .75; }
-.row small { display: block; color: var(--sub); font-size: .875rem; }
+.row small { display: block; color: var(--sub); font-size: .9375rem; }
 .row small.late { color: var(--hi); font-weight: 700; }
 .check i { display: block; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 2px currentColor; transition: background .5s; }
 .check svg { width: 28px; height: 28px; padding: 3px; stroke: var(--dark); stroke-width: 3; stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset .7s .15s; }
@@ -186,8 +192,8 @@ h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 #habits em { width: 56px; height: 56px; max-width: 100%; border-radius: 50%; display: grid; place-items: center; margin-bottom: 5px; font-style: normal; font-size: 1.1875rem; background: var(--button); box-shadow: var(--edge), 0 0 18px #fff0; transition: transform .8s var(--spring), background .6s, color .6s, box-shadow .6s; }
 #habits button:active em { transform: scale(1.08); }
 #habits svg { width: 26px; height: 26px; }
-#habits span { font-weight: 600; }
-#habits i { font-style: normal; font-size: .875rem; color: var(--sub); }
+#habits span { font-weight: 700; }
+#habits i { font-style: normal; font-size: .9375rem; color: var(--sub); }
 #habits [aria-pressed=true] em { background: var(--ink); color: var(--dark); box-shadow: var(--edge), 0 0 18px #ffffff66; text-shadow: none; }
 
 /* ポモドーロ */
@@ -197,7 +203,7 @@ h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 .pomoBody > :last-child { flex: 1 1 8rem; }
 .pomo .value { stroke: var(--hi); filter: drop-shadow(0 0 5px var(--glow)); transition: stroke-dasharray 1.4s var(--soft); }
 .running .value { transition: stroke-dasharray 1s linear; }
-#timerClock { display: inline-flex; font-size: 1.9rem; font-weight: 400; letter-spacing: -.02em; line-height: 1.2; }
+#timerClock { display: inline-flex; font-size: 1.75rem; font-weight: 500; letter-spacing: -.02em; line-height: 1.2; }
 #timerClock span { position: relative; }
 #timerClock b { display: block; font-weight: inherit; }
 #timerClock b + b { position: absolute; inset: 0; }
@@ -222,7 +228,7 @@ h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 .event { position: absolute; z-index: 1; padding: 0 12px; text-align: left; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 9px; border: 1px solid transparent; background: #aebdc03d padding-box; border-radius: 13px; box-shadow: inset 0 0 0 2px #ffffff26, inset 2px 2px 1px #ffffff66, inset -2px -2px 1px #ffffff33; transition: background .9s; }
 .event.tall { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: center; }
 .event b, .event span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.event b { font-size: .9375rem; font-weight: 600; }
+.event b { font-size: .9375rem; font-weight: 700; }
 .event span { color: var(--sub); }
 .event.past { background-color: #0f131480; box-shadow: inset 0 0 0 2px #ffffff1f; }
 .event.past b { color: var(--sub); font-weight: 500; }
@@ -240,7 +246,7 @@ h1 b { display: inline-block; font-weight: inherit; color: var(--hi); }
 .tasks { grid-area: tasks; }
 #tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0 28px; }
 #tasks h3 { margin: 6px 0 0; }
-summary { min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: .875rem; font-weight: 600; color: var(--sub); cursor: pointer; list-style: none; }
+summary { min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: .875rem; font-weight: 700; color: var(--sub); cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "開く"; color: var(--hi); margin-left: auto; padding: 0 6px; }
 details[open] summary::after { content: "閉じる"; }
@@ -290,9 +296,9 @@ label.toggle input { appearance: auto; -webkit-appearance: checkbox; width: 24px
 #introBody p + p { margin-top: 8px; }
 
 #alert, #toast { position: fixed; z-index: 9; left: calc(16px + env(safe-area-inset-left)); max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 8px; background: #f3f6f6; color: var(--dark); border-radius: 22px; box-shadow: 0 10px 30px #000a; }
-#alert { top: calc(12px + env(safe-area-inset-top)); padding: 12px 18px; font-weight: 600; }
+#alert { top: calc(12px + env(safe-area-inset-top)); padding: 12px 18px; font-weight: 700; }
 #toast { bottom: calc(16px + env(safe-area-inset-bottom)); padding: 4px 10px 4px 18px; animation: fade .4s; }
-#toast button, #alert button { padding: 0 10px; font-weight: 600; text-decoration: underline; flex: none; }
+#toast button, #alert button { padding: 0 10px; font-weight: 700; text-decoration: underline; flex: none; }
 :is(#alert, #toast) :focus-visible { outline-color: var(--dark); }
 
 @media (prefers-contrast: more) {

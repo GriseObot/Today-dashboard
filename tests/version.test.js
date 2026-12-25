@@ -14,6 +14,6 @@ test('公開するファイルの版がそろっている', () => {
 
 test('公開するファイルは、すべて保存の対象に入っている', () => {
   const worker = read('sw.js');
-  const files = readdirSync(new URL('../docs/', import.meta.url)).filter((f) => !['sw.js', 'index.html', '.nojekyll'].includes(f));
+  const files = readdirSync(new URL('../docs/', import.meta.url)).filter((f) => !['sw.js', 'index.html', '.nojekyll', 'OFL.txt'].includes(f));
   for (const file of files) assert.ok(worker.includes(`'${file}'`), file);
 });

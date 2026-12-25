@@ -1,4 +1,4 @@
-// 版：段階5-1
+// 版：段階5-2
 import * as L from './logic.js';
 import * as T from './timer.js';
 import { arc, enter, isCalm, morph, morphRows, roll, setGlass, tickDigits } from './look.js';
@@ -11,7 +11,7 @@ const BROKEN = 'today-dashboard:broken-';
 // 時間軸の寸法(px)。文字が標準より大きいときは、同じ割合で広げる
 const HOUR_HEIGHT = 44;
 const MIN_EVENT_HEIGHT = 44;
-const AXIS_GUTTER = 46;
+const AXIS_GUTTER = 50;
 const LINE_CLEARANCE = 11; // 「空き」の文字と現在時刻の線の間
 const STANDARD_FONT = 17;
 const COLORS = [
