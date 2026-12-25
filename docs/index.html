@@ -93,15 +93,12 @@
 <div id="axis"></div>
 </section>
 
-<section class="card glass tools" aria-label="取り込みと保存">
-<button class="text" type="button" data-act="import">取り込む</button>
-<span class="sub" id="importStatus"></span>
-<p class="sub" id="note"></p>
-<button class="text" type="button" data-act="settings" id="exportHint" hidden>書き出す</button>
-</section>
-
 <section class="card glass tasks">
-<div class="head"><h2>ほかのタスク</h2></div>
+<div class="head"><h2>ほかのタスク <span class="sub" id="restCount"></span></h2><div>
+<span class="sub" id="importStatus"></span>
+<button class="text" type="button" data-act="import">取り込む</button>
+</div></div>
+<div class="line" id="exportHint" hidden><p class="sub" id="note"></p><button class="text" type="button" data-act="settings">書き出す</button></div>
 <div id="tasks"></div>
 </section>
 </main>
@@ -164,7 +161,7 @@
 <h3>この端末での保存</h3>
 <p class="sub" id="setPersist"></p>
 <p class="sub">入力した内容は、この端末の中だけに保存され、どこにも送られません。</p>
-<p class="sub">版：段階5-3</p>
+<p class="sub">版：段階5-4</p>
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirmTitle">

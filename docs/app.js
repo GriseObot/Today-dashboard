@@ -1,4 +1,4 @@
-// 版：段階5-3
+// 版：段階5-4
 import * as L from './logic.js';
 import * as T from './timer.js';
 import { arc, enter, isCalm, morph, morphRows, roll, setGlass, tickDigits } from './look.js';
@@ -10,6 +10,7 @@ const TIMER = 'today-dashboard:timer';
 const BROKEN = 'today-dashboard:broken-';
 // 時間軸の寸法(px)。文字が標準より大きいときは、同じ割合で広げる
 const HOUR_HEIGHT = 44;
+const MIN_HOUR_HEIGHT = 28; // 1画面に収めるときは、ここまで縮める
 const MIN_EVENT_HEIGHT = 44;
 const AXIS_GUTTER = 48;
 const LINE_CLEARANCE = 11; // 「空き」の文字と現在時刻の線の間
@@ -283,6 +284,8 @@ function drawTasks(time) {
       h('summary', {}, `期限なし ${a.undated.length}件`),
       h('div', {}, ...a.undated.map((t) => taskRow(t, time)))));
   }
+  const rest = a.today.length + a.upcoming.length + a.undated.length;
+  text('restCount', rest ? `${rest}件` : '');
   put('tasks', nodes.length ? nodes : [h('p', { class: 'empty' }, 'ほかのタスクはありません。')], morphRows);
 }
 
@@ -311,10 +314,15 @@ function drawPlan(time, today) {
   put('planAllDay', L.allDayOn(data.events, date).map((e) =>
     h('button', { type: 'button', 'data-act': 'event', 'data-id': e.id, 'data-key': e.id }, `終日：${e.title}`)));
 
-  const plan = L.layoutDay(data.events, date, time, MIN_EVENT_HEIGHT / HOUR_HEIGHT * 60);
   const scale = fontScale();
-  const hourHeight = HOUR_HEIGHT * scale;
-  const clear = LINE_CLEARANCE / HOUR_HEIGHT * 60;
+  const single = document.documentElement.dataset.cols === '1';
+  const least = (single ? HOUR_HEIGHT : MIN_HOUR_HEIGHT) * scale;
+  const { fromHour, toHour } = L.layoutDay(data.events, date, time);
+  $('axis').style.minHeight = `${least * (toHour - fromHour) + 8}px`;
+  // 枠の高さに合わせて、1時間の高さを決める
+  const hourHeight = Math.max(least, ($('axis').clientHeight - 8) / (toHour - fromHour));
+  const plan = L.layoutDay(data.events, date, time, Math.min(1, MIN_EVENT_HEIGHT * scale / hourHeight) * 60);
+  const clear = LINE_CLEARANCE * scale / hourHeight * 60;
   const y = (minute) => (minute / 60 - plan.fromHour) * hourHeight;
   const px = (n) => `${Math.round(n * 10) / 10}px`;
   const labels = plan.items.length
@@ -328,14 +336,12 @@ function drawPlan(time, today) {
     const covered = plan.items.some((i) => i.from < m && m < i.shownTo) || labels.some((l) => Math.abs(l.at - m) < clear);
     nodes.push(h('div', { class: covered ? 'hour covered' : 'hour', 'aria-hidden': 'true', style: { top: px(y(m)) } }, `${hour}:00`));
   }
-  let bottom = y(plan.toHour * 60);
   const entries = []; // 読み上げの順番が時刻どおりになるよう、並べてから入れる
   for (const i of plan.items) {
     const height = (i.shownTo - i.from) / 60 * hourHeight;
-    bottom = Math.max(bottom, y(i.from) + height);
     const state = { past: '終了 ', on: 'いま ', future: '' }[i.state];
     entries.push([i.from, h('button', {
-      type: 'button', class: `event ${i.state}${height > 1.3 * MIN_EVENT_HEIGHT * scale ? ' tall' : ''}`,
+      type: 'button', class: `event ${i.state}${height > 48 * scale ? ' tall' : ''}`,
       'data-act': 'event', 'data-id': i.event.id, 'data-key': i.event.id,
       style: {
         top: px(y(i.from)), height: px(height),
@@ -353,7 +359,6 @@ function drawPlan(time, today) {
     nodes.push(h('div', { class: inside ? 'now dot' : 'now', 'data-key': 'now', style: { top: px(y(plan.nowMinute)) } }));
   }
   $('axis').style.setProperty('--gutter', px(AXIS_GUTTER * scale));
-  $('axis').style.height = px(bottom + 8);
   enter(put('axis', nodes).filter((n) => n.dataset.key !== 'now'));
 }
 
@@ -478,9 +483,7 @@ function importStatus(time) {
 function drawNotes(time) {
   text('importStatus', importStatus(time));
   const remind = !isNew && L.needsExport(data.settings, time);
-  text('note', remind
-    ? `${data.settings.lastExportAt ? '最後の書き出しから' : '使い始めてから'}14日以上たちました。データを書き出しておくと安心です。`
-    : '入力した内容は、この端末の中だけに保存されます。');
+  text('note', `${data.settings.lastExportAt ? '最後の書き出しから' : '使い始めてから'}14日以上たちました。データを書き出しておくと安心です。`);
   $('exportHint').hidden = !remind;
   const message = saveFailed && !blocked
     ? '保存できていません。このまま閉じると、入力した内容が消えます。' : brokenNotice;
@@ -972,6 +975,7 @@ function tick() {
 const refresh = () => { syncFromStorage(); loadTimer(); draw(); drawTimer(); keepAwake(); };
 document.addEventListener('visibilitychange', () => (document.hidden ? keepAwake() : refresh()));
 addEventListener('storage', refresh);
+new ResizeObserver(() => requestAnimationFrame(() => drawPlan(now(), L.dateOf(now())))).observe($('axis'));
 addEventListener('resize', () => {
   const { cols } = document.documentElement.dataset;
   setColumns();

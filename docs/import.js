@@ -1,4 +1,4 @@
-// 版：段階5-3
+// 版：段階5-4
 // ショートカットがコピーした文字を読む。画面にも保存領域にも触れない。
 
 import { isDate, isStamp, newId } from './data.js';
