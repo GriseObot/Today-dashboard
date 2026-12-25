@@ -1,4 +1,4 @@
-/* 版：段階1-3 */
+/* 版：段階3-1 */
 /* 色は仕様書6章の表をここだけで定義する */
 :root {
   color-scheme: light dark;
@@ -118,7 +118,8 @@ h1 small { display: block; font-size: .9375rem; font-weight: 500; color: var(--s
 #habits [aria-pressed=true] em { background: var(--ac); color: var(--on); }
 
 .more { grid-area: more; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; margin-top: 6px; }
-.more h2 { font-size: 1.25rem; }
+.more h2 { font-size: 1.25rem; flex: none; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 10px; }
 
 /* ほかのタスク */
 .tasks { grid-area: tasks; align-self: start; }
@@ -166,6 +167,8 @@ label.toggle input { appearance: auto; -webkit-appearance: checkbox; width: 24px
 .buttons, .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .line { justify-content: space-between; }
 .buttons { margin-top: 8px; }
+#confirmBody { white-space: pre-line; }
+#pasteText { margin-top: 4px; }
 #exportBox, #loadBox { margin-top: 8px; }
 #exportBox textarea, #loadBox textarea { margin: 4px 0 8px; }
 #confirmBody, #introBody { margin-top: 10px; }

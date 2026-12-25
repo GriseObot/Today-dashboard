@@ -1,6 +1,8 @@
-// 版：段階1-3
+// 版：段階3-1
 import * as L from './logic.js';
 import { emptyData, isDate, isTime, MAX_HABITS, MAX_HABIT_NAME, newId, parseData, DataError } from './data.js';
+
+import { applyImport, countImported, ImportError, parseImport } from './import.js';
 
 const KEY = 'today-dashboard:data';
 const BROKEN = 'today-dashboard:broken-';
@@ -144,7 +146,7 @@ function syncFromStorage() {
 let undoTo = null;
 /** 設定などの画面を開いていても押せるよう、いちばん手前の画面に置く */
 function placeToast() {
-  const front = ['confirm', 'formDialog', 'settings'].map($).find((d) => d.open);
+  const front = ['confirm', 'paste', 'formDialog', 'settings'].map($).find((d) => d.open);
   (front ?? document.body).append($('toast'));
 }
 let toastTimer;
@@ -296,7 +298,14 @@ function drawPlan(time, today) {
   put('axis', ...nodes);
 }
 
+function importStatus(time) {
+  const at = data.settings.lastImportAt;
+  if (!at) return '予定の取り込み：まだ';
+  return `${showTime(at)}に取り込み${L.dateOf(at) === L.dateOf(time) ? '' : '(今日はまだ)'}`;
+}
+
 function drawNotes(time) {
+  put('importStatus', importStatus(time));
   const remind = !isNew && L.needsExport(data.settings, time);
   put('note', remind
     ? `${data.settings.lastExportAt ? '最後の書き出しから' : '使い始めてから'}14日以上たちました。データを書き出しておくと安心です。`
@@ -357,6 +366,9 @@ const clearable = (id, label, type, initial, what) =>
   h('div', { class: 'clear' }, field(id, label, type, initial),
     h('button', { type: 'button', class: 'text', 'data-clear': id, 'aria-label': `${what}を消す` }, '消す'));
 
+const importedNote = (item) => (item?.source === 'import'
+  ? [h('p', { class: 'sub' }, '取り込んだ内容です。ここで変えても、次に取り込むと元の内容に戻ります。')] : []);
+
 function editEvent(event) {
   let start = event?.start;
   let end = event?.end;
@@ -389,6 +401,7 @@ function editEvent(event) {
   });
 
   openForm(event ? '予定を編集' : '予定を追加', [
+    ...importedNote(event),
     field('fTitle', '予定', 'text', event?.title),
     h('label', { class: 'toggle' }, allDay, '終日'),
     h('div', { class: 'two' }, startDate, startTime),
@@ -414,6 +427,7 @@ function editEvent(event) {
 
 function editTask(task) {
   openForm('タスクを編集', [
+    ...importedNote(task),
     field('fTitle', 'タスク', 'text', task.title),
     h('div', { class: 'two' },
       clearable('fDate', '期限(なくても可)', 'date', task.dueDate, '期限'),
@@ -476,11 +490,12 @@ function confirmWith(title, body, ok, action) {
 // ---- 設定、書き出し、読み込み ----
 
 let persistState = '確認中';
-const showTime = (s) => `${L.monthDay(L.dateOf(s))} ${L.timeOf(s)}`;
+const showTime = (s) => `${L.monthDay(L.dateOf(s))} ${L.timeOf(s).replace(/^0/, '')}`;
 
 function drawSettings() {
   put('setHabits', data.habits.map((x) => x.name).join('、') || 'なし');
   put('setExam', data.exam ? `${data.exam.name} ${L.monthDay(data.exam.date)}` : 'なし');
+  put('setImport', importStatus(now()));
   put('setExport', `最後に書き出した日：${data.settings.lastExportAt ? showTime(data.settings.lastExportAt) : 'まだありません'}`);
   put('setPersist', `保存領域の保護：${persistState}`);
   $('brokenBox').hidden = !brokenKeys().length;
@@ -566,6 +581,55 @@ function loadFrom(text) {
   });
 }
 
+// ---- 取り込み ----
+
+function askPaste(message) {
+  $('pasteMessage').textContent = message;
+  $('pasteText').value = '';
+  if (!$('paste').open) $('paste').showModal();
+}
+
+/** 決まった形でない文字は、表示も保存もしない */
+function importFrom(text) {
+  let imported;
+  try {
+    imported = parseImport(text);
+  } catch (error) {
+    if (!(error instanceof ImportError)) throw error;
+    askPaste(`${error.message}。いまの内容は変わっていません。`);
+    return;
+  }
+  $('paste').close();
+  $('pasteText').value = '';
+  const before = countImported(data);
+  const found = { events: imported.events.length, tasks: imported.tasks.length };
+  const empty = !found.events && !found.tasks;
+  const lines = [`読み込んだ内容：予定${found.events}件、リマインダー${found.tasks}件`];
+  if (imported.skipped) lines.push(`読めずに飛ばしたもの：${imported.skipped}件`);
+  if (before.events || before.tasks) {
+    lines.push(`前回取り込んだ予定${before.events}件、リマインダー${before.tasks}件と置き換えます。`);
+    if (before.events && !found.events) lines.push('前回の予定はすべて消えます。');
+    if (before.tasks && !found.tasks) lines.push('前回のリマインダーはすべて消えます。');
+  }
+  lines.push('手入力の予定とタスクは変わりません。');
+  confirmWith(empty ? '取り込む内容が0件です。続けますか?' : '取り込みますか?', lines.join('\n'),
+    empty ? '0件にする' : '置き換える', () => {
+      change((d) => { data = applyImport(d, imported, now()); },
+        `取り込みました(予定${found.events}件、リマインダー${found.tasks}件)`);
+    });
+}
+
+async function importClipboard() {
+  let text;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    askPaste('コピーした内容を読めませんでした。');
+    return;
+  }
+  importFrom(text);
+}
+
 // ---- 操作 ----
 
 const find = (list, id) => list.find((x) => x.id === id);
@@ -599,6 +663,8 @@ const actions = {
   habits: editHabits,
   exam: editExam,
   settings: openSettings,
+  import: importClipboard,
+  readPaste: () => importFrom($('pasteText').value),
   export: exportFile,
   exportText: () => exportAsText(''),
   copyExport,
@@ -680,7 +746,7 @@ function showIntro() {
   const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const lines = standalone ? [
     '予定は「予定を追加」、タスクは「今日のタスクを追加」から入れます。どちらも下へ送ったところにあります。',
-    '右上の「試験日を設定」で、試験までの日数が出ます。',
+    '右上の「試験日を設定」で、試験までの日数が出ます。カレンダーとリマインダーは「取り込む」で読み込めます。',
     '入力した内容は、このiPadの中だけに保存されます。ときどき「設定」から書き出しておくと安心です。',
   ] : [
     'いまはSafariの中で開いています。Safariとホーム画面のアプリでは、保存場所が別です。',

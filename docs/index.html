@@ -44,7 +44,11 @@
 <button class="text" type="button" data-act="habits" aria-label="習慣を編集">編集</button>
 </section>
 
-<div class="more"><h2>くわしく見る</h2><button class="text" type="button" data-act="settings">設定</button></div>
+<div class="more"><h2>くわしく見る</h2><div class="tools">
+<span class="sub" id="importStatus"></span>
+<button class="text" type="button" data-act="import">取り込む</button>
+<button class="text" type="button" data-act="settings">設定</button>
+</div></div>
 
 <section class="card tasks">
 <div class="head"><h2>ほかのタスク</h2></div>
@@ -85,7 +89,8 @@
 <dialog id="settings" aria-labelledby="settingsTitle">
 <div class="head"><h2 id="settingsTitle">設定</h2><button type="button" class="text" data-close>閉じる</button></div>
 <h3>予定とタスクの取り込み</h3>
-<p class="sub">まだ使えません。後の版で使えるようになります。</p>
+<p class="sub">ショートカットでコピーした予定とリマインダーを読み込みます。元のカレンダーとリマインダーは変わりません。</p>
+<div class="line"><span id="setImport"></span><button type="button" class="text" data-act="import">取り込む</button></div>
 <h3>習慣</h3>
 <div class="line"><span id="setHabits"></span><button type="button" class="text" data-act="habits">編集</button></div>
 <h3>試験</h3>
@@ -123,13 +128,21 @@
 <h3>この端末での保存</h3>
 <p class="sub" id="setPersist"></p>
 <p class="sub">入力した内容は、この端末の中だけに保存され、どこにも送られません。</p>
-<p class="sub">版：段階1-3</p>
+<p class="sub">版：段階3-1</p>
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirmTitle">
 <h2 id="confirmTitle"></h2>
 <p id="confirmBody"></p>
 <div class="actions"><button type="button" class="text" data-close>キャンセル</button><button type="button" class="primary" id="confirmOk"></button></div>
+</dialog>
+
+<dialog id="paste" aria-labelledby="pasteTitle">
+<h2 id="pasteTitle">取り込めませんでした</h2>
+<p id="pasteMessage" class="error" role="alert"></p>
+<label for="pasteText">コピーした内容は、ここを長押しして「ペースト」でも取り込めます</label>
+<textarea id="pasteText" rows="4" autocomplete="off"></textarea>
+<div class="actions"><button type="button" class="text" data-close>キャンセル</button><button type="button" class="primary" data-act="readPaste">読み込む</button></div>
 </dialog>
 
 <dialog id="intro" aria-labelledby="introTitle">

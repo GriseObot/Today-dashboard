@@ -1,11 +1,11 @@
 'use strict';
 
 // 公開するファイルを変えたら、CHECKEDの全ファイルとここの版を、同じものに変える
-const VERSION = '段階1-3';
+const VERSION = '段階3-1';
 const PREFIX = 'today-dashboard:';
 const CACHE = PREFIX + VERSION;
 // 中に版が書いてあるファイル。公開の直後は新旧がまざることがあるので、版がそろうまで切り替えない
-const CHECKED = ['./', 'style.css', 'app.js', 'logic.js', 'data.js'];
+const CHECKED = ['./', 'style.css', 'app.js', 'logic.js', 'data.js', 'import.js'];
 const OTHERS = ['manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 async function download(file) {
