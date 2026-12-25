@@ -6,10 +6,11 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0d1011">
+<meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="今日">
 <title>今日のダッシュボード</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,60 +20,90 @@
 <script type="module" src="app.js"></script>
 </head>
 <body>
+<div id="app">
+<div id="scene"></div>
 <main>
 <header class="top">
-<h1><small id="clock"></small><span id="date"></span></h1>
+<div>
+<p class="when"><span id="date"></span> <span id="clock"></span></p>
+<h1><span id="nextHead"></span><b id="nextValue"></b><span id="nextEnd"></span></h1>
 <p id="summary"></p>
-<button id="exam" type="button" data-act="exam"></button>
+</div>
+<div class="side">
+<button class="glass" id="exam" type="button" data-act="exam"><span id="examName"></span><b id="examDays"></b></button>
+<button class="glass" id="gear" type="button" data-act="settings" aria-label="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+</div>
 </header>
 
-<section class="card next" id="next" aria-label="次の予定"></section>
+<section class="card glass next" aria-label="次の予定">
+<div class="head"><h2>次の予定</h2></div>
+<div class="dial">
+<svg viewBox="0 0 184 184" aria-hidden="true"><circle class="track" cx="92" cy="92" r="82"/><circle class="value" id="nextArc" cx="92" cy="92" r="82" transform="rotate(-90 92 92)"/></svg>
+<div><strong id="nextBig"></strong><span class="sub" id="nextNote"></span></div>
+</div>
+<div class="what" id="next"></div>
+</section>
 
-<section class="card top3">
+<section class="card glass top3">
 <div class="head"><h2>最優先の3つ</h2><span class="sub" id="topCount"></span></div>
 <div id="top3"></div>
-</section>
-
-<section class="card later">
-<div class="head"><h2>そのあとの予定</h2><span class="sub allday" id="allDay"></span></div>
-<ul id="later"></ul>
-</section>
-
-<section class="card habits">
-<h2>習慣</h2>
-<div id="habits"></div>
-<button class="text" type="button" data-act="habits" aria-label="習慣を編集">編集</button>
-</section>
-
-<div class="more"><h2>くわしく見る</h2><div class="tools">
-<span class="sub" id="importStatus"></span>
-<button class="text" type="button" data-act="import">取り込む</button>
-<button class="text" type="button" data-act="settings">設定</button>
-</div></div>
-
-<section class="card tasks">
-<div class="head"><h2>ほかのタスク</h2></div>
 <form id="quick">
 <input id="quickTitle" type="text" aria-label="新しいタスク" placeholder="今日のタスクを追加" autocomplete="off" maxlength="80" enterkeyhint="done">
-<button class="primary">追加</button>
+<button class="text">追加</button>
 </form>
-<div id="tasks"></div>
 </section>
 
-<section class="card plan">
+<section class="card glass habits">
+<div class="head"><h2>習慣</h2><button class="text" type="button" data-act="habits" aria-label="習慣を編集">編集</button></div>
+<div id="habits"></div>
+</section>
+
+<section class="card glass pomo" id="pomo">
+<div class="head"><h2>ポモドーロ</h2><div class="dots" id="dots" role="img"><i></i><i></i><i></i><i></i></div></div>
+<div class="pomoBody">
+<div class="dial">
+<svg viewBox="0 0 184 184" aria-hidden="true"><circle class="track" cx="92" cy="92" r="82"/><circle class="value" id="timerArc" cx="92" cy="92" r="82" transform="rotate(-90 92 92)"/></svg>
+<div><strong id="timerClock" role="timer"></strong></div>
+</div>
+<div>
+<div class="seg" id="phases">
+<button type="button" data-act="phase" data-id="focus">集中</button>
+<button type="button" data-act="phase" data-id="break">休憩</button>
+</div>
+<div class="go">
+<button class="text" type="button" data-act="timer" id="timerGo"></button>
+<button class="text" type="button" data-act="timerReset" aria-label="タイマーを最初に戻す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.5 10a8 8 0 1 1-.5 4"/></svg></button>
+</div>
+</div>
+</div>
+<p class="sub" id="timerNote" role="status"></p>
+</section>
+
+<section class="card glass plan">
 <div class="head"><h2 id="planTitle"></h2><div>
-<button class="text" type="button" data-act="day" id="dayButton"></button>
-<button class="text" type="button" data-act="addEvent">予定を追加</button>
+<button class="text" type="button" data-act="addEvent" aria-label="予定を追加">追加</button>
+<div class="seg" id="days">
+<button type="button" data-act="day" data-id="0">今日</button>
+<button type="button" data-act="day" data-id="1">明日</button>
+</div>
 </div></div>
 <div id="planAllDay"></div>
 <div id="axis"></div>
 </section>
 
-<footer>
+<section class="card glass tools" aria-label="取り込みと保存">
+<button class="text" type="button" data-act="import">取り込む</button>
+<span class="sub" id="importStatus"></span>
 <p class="sub" id="note"></p>
 <button class="text" type="button" data-act="settings" id="exportHint" hidden>書き出す</button>
-</footer>
+</section>
+
+<section class="card glass tasks">
+<div class="head"><h2>ほかのタスク</h2></div>
+<div id="tasks"></div>
+</section>
 </main>
+</div>
 
 <dialog id="formDialog" aria-labelledby="formTitle">
 <form id="form" novalidate>
@@ -88,6 +119,9 @@
 
 <dialog id="settings" aria-labelledby="settingsTitle">
 <div class="head"><h2 id="settingsTitle">設定</h2><button type="button" class="text" data-close>閉じる</button></div>
+<h3>強調の色</h3>
+<p class="sub">文字、タイマー、現在時刻の線の色です。暗い色は、読めるように明るくします。</p>
+<div id="colors"></div>
 <h3>予定とタスクの取り込み</h3>
 <p class="sub">ショートカットでコピーした予定とリマインダーを読み込みます。元のカレンダーとリマインダーは変わりません。</p>
 <div class="line"><span id="setImport"></span><button type="button" class="text" data-act="import">取り込む</button></div>
@@ -128,7 +162,7 @@
 <h3>この端末での保存</h3>
 <p class="sub" id="setPersist"></p>
 <p class="sub">入力した内容は、この端末の中だけに保存され、どこにも送られません。</p>
-<p class="sub">版：段階4-1</p>
+<p class="sub">版：段階5-1</p>
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirmTitle">

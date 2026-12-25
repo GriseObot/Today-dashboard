@@ -1,16 +1,23 @@
-// 版：段階4-1
+// 版：段階5-1
 import * as L from './logic.js';
-import { emptyData, isDate, isTime, MAX_HABITS, MAX_HABIT_NAME, newId, parseData, DataError } from './data.js';
-
+import * as T from './timer.js';
+import { arc, enter, isCalm, morph, morphRows, roll, setGlass, tickDigits } from './look.js';
+import { emptyData, isColor, isDate, isTime, MAX_HABITS, MAX_HABIT_NAME, newId, parseData, DataError } from './data.js';
 import { applyImport, countImported, ImportError, parseImport } from './import.js';
 
 const KEY = 'today-dashboard:data';
+const TIMER = 'today-dashboard:timer';
 const BROKEN = 'today-dashboard:broken-';
 // 時間軸の寸法(px)。文字が標準より大きいときは、同じ割合で広げる
-const HOUR_HEIGHT = 60;
+const HOUR_HEIGHT = 44;
 const MIN_EVENT_HEIGHT = 44;
-const AXIS_GUTTER = 54;
+const AXIS_GUTTER = 46;
+const LINE_CLEARANCE = 11; // 「空き」の文字と現在時刻の線の間
 const STANDARD_FONT = 17;
+const COLORS = [
+  ['緑', '#7df0a6'], ['水色', '#7fe3ff'], ['青', '#a6caff'], ['紫', '#d3c2ff'],
+  ['ピンク', '#ffbad6'], ['オレンジ', '#ffc48c'], ['黄', '#ffe27a'],
+];
 
 const $ = (id) => document.getElementById(id);
 const now = () => L.stamp(new Date());
@@ -53,14 +60,17 @@ function icon(path) {
   return svg;
 }
 
-/** 中身が変わったときだけ差し替える(読み上げやフォーカスを邪魔しないため) */
+/** 中身が変わったときだけ書き換える(読み上げやフォーカスを邪魔しないため)。増えたkeyつきの要素を返す */
 const rendered = new Map();
-function put(id, ...nodes) {
-  const html = nodes.map((n) => n?.outerHTML ?? `t:${n}`).join('');
-  if (rendered.get(id) === html) return;
+function put(id, nodes, write = morph) {
+  const list = nodes.filter((n) => n !== '').map((n) => (typeof n === 'string' ? document.createTextNode(n) : n));
+  const html = list.map((n) => n.outerHTML ?? `t:${n.data}`).join('');
+  if (rendered.get(id) === html) return [];
+  const first = !rendered.has(id);
   rendered.set(id, html);
-  $(id).replaceChildren(...nodes);
+  return write($(id), list, first);
 }
+const text = (id, value) => put(id, [value]);
 
 // ---- 保存 ----
 
@@ -187,100 +197,136 @@ let undatedOpen = false;
 let lastDate = null;
 let updateReady = false;
 
+/** 文字が標準より大きいときは、寸法と段の数を合わせる */
+const fontScale = () => Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / STANDARD_FONT);
+function setColumns() {
+  const width = innerWidth / fontScale();
+  document.documentElement.dataset.cols = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
+}
+const setAccent = (color) => document.documentElement.style.setProperty('--hi', L.readableAccent(color));
+
 function taskRow(t, time) {
   const due = L.dueLabel(t, time);
   const late = !t.completedOn && L.isOverdue(t, time);
-  return h('div', { class: t.completedOn ? 'row done' : 'row' },
+  return h('div', { class: t.completedOn ? 'row done' : 'row', 'data-key': t.id },
     h('button', { type: 'button', class: 'check', 'data-act': 'check', 'data-id': t.id, 'aria-pressed': String(!!t.completedOn), 'aria-label': `${t.title}を完了` },
       h('i', {}, icon(ICONS.check))),
-    h('button', { type: 'button', class: 'name', 'data-act': 'task', 'data-id': t.id }, t.title,
+    h('button', { type: 'button', class: 'name', 'data-act': 'task', 'data-id': t.id }, h('span', {}, t.title),
       due && h('small', { class: late ? 'late' : undefined }, due)),
     h('button', { type: 'button', class: 'star', 'data-act': 'star', 'data-id': t.id, 'aria-pressed': String(t.starred), 'aria-label': `${t.title}に星をつける` },
       icon(ICONS.star)));
 }
 
+/** 件数だけを強調の色にする */
+const withCounts = (sentence) => sentence.split(/(\d+件|\d+\/\d+)/).map((part, i) => (i % 2 ? h('b', {}, part) : part));
+
 function drawTop(time, today) {
-  put('date', L.monthDay(today));
-  put('clock', `${L.weekday(today)}曜日 ${Number(time.slice(11, 13))}:${time.slice(14)}`);
-  const s = L.summary(data, time);
-  const tasks = h('span', {}, s.tasks + (s.overdue ? '、' : '。'));
-  put('summary', h('span', {}, `${s.events}。`), tasks,
-    ...(s.overdue ? [h('span', {}, h('b', {}, s.overdue), '。')] : []),
-    ...(s.habits ? [h('span', {}, `${s.habits}。`)] : []));
-  put('exam', ...(data.exam
-    ? [h('span', {}, data.exam.name), h('b', {}, L.examLabel(data.exam.date, today))]
-    : ['試験日を設定']));
-}
-
-function drawNext(time, today) {
+  text('date', `${L.monthDay(today)} ${L.weekday(today)}曜日`);
+  roll($('clock'), `${Number(time.slice(11, 13))}:${time.slice(14)}`);
   const next = L.nextEvent(data.events, time);
-  put('next', ...(next
-    ? [h('div', {}, h('span', {}, next.label), h('b', {}, next.value)),
-      h('div', {}, h('strong', {}, next.event.title),
-        h('span', {}, L.timeRange(next.event) + (next.event.place ? ` ${next.event.place}` : '')))]
-    : [h('div', {}, h('span', {}, '次の予定'), h('b', {}, 'なし')),
-      h('div', {}, h('span', {}, '下の「予定を追加」から入れられます'))]));
-
-  const later = L.laterEvents(data.events, time);
-  put('later', ...(later.length
-    ? later.map(({ event, when }) => h('li', {}, h('time', {}, when),
-      h('button', { type: 'button', 'data-act': 'event', 'data-id': event.id }, event.title,
-        event.place && h('small', {}, event.place))))
-    : [h('li', { class: 'empty' }, 'ほかに予定はありません')]));
-  const allDay = L.allDayOn(data.events, today).map((e) => e.title);
-  put('allDay', allDay.length ? `終日：${allDay.join('、')}` : '');
+  text('nextHead', `${next?.head ?? '次の予定は'}、`);
+  roll($('nextValue'), next?.value ?? 'ありません');
+  text('nextEnd', '。');
+  const s = L.summary(data, time);
+  put('summary', [h('span', {}, `${s.events}。`),
+    h('span', {}, ...withCounts(s.tasks), s.overdue ? '、' : '。'),
+    ...(s.overdue ? [h('span', {}, h('b', { class: 'late' }, s.overdue), '。')] : []),
+    ...(s.habits ? [h('span', {}, ...withCounts(s.habits), '。')] : [])]);
+  text('examName', data.exam?.name ?? '');
+  roll($('examDays'), data.exam ? L.examLabel(data.exam.date, today) : '試験日を設定');
+  drawNext(next);
 }
 
+function drawNext(next) {
+  const big = next?.big ?? 'なし';
+  $('nextBig').className = /^\d+分$/.test(big) ? '' : 'long';
+  roll($('nextBig'), big);
+  text('nextNote', next?.note ?? '');
+  // 1周を60分とする。それより先の予定では満ちたまま、今日でなければ出さない
+  arc($('nextArc'), next && next.minutes !== null ? Math.min(60, next.minutes) / 60 : 0);
+  put('next', next
+    ? [h('strong', {}, next.event.title),
+      h('span', { class: 'sub' }, L.timeRange(next.event) + (next.event.place ? ` ${next.event.place}` : ''))]
+    : [h('span', { class: 'sub' }, '「今日の予定」の「追加」から入れられます')]);
+}
+
+let held = null; // 完了の印が動き終わるまで、一覧の並べ替えを待たせる
+function releaseTasks() {
+  clearTimeout(held);
+  held = null;
+}
+function holdTasks() {
+  for (const id of ['top3', 'tasks']) rendered.set(id, ''); // 印を直接つけたので、次は必ず書き直す
+  held = setTimeout(() => {
+    releaseTasks();
+    keepFocus(() => drawTasks(now()));
+  }, 900);
+}
 function drawTasks(time) {
+  if (held) return;
   const a = L.arrangeTasks(data.tasks, time);
-  put('topCount', [
+  text('topCount', [
     a.moreCount ? `ほか${a.moreCount}件` : '',
     a.visibleCount ? `${a.doneCount}/${a.visibleCount} 完了` : '',
   ].filter(Boolean).join('、'));
-  put('top3', ...(a.top.length
+  put('top3', a.top.length
     ? a.top.map((t) => taskRow(t, time))
     : [h('p', { class: 'empty' }, a.doneCount
       ? '急ぎのタスクはすべて終わりました。'
-      : '期限切れ、星つき、今日までのタスクが、ここに自動で出ます。')]));
+      : '期限切れ、星つき、今日までのタスクが、ここに自動で出ます。')], morphRows);
 
   const group = (title, list) => (list.length
-    ? [h('h3', {}, title), h('div', {}, ...list.map((t) => taskRow(t, time)))] : []);
+    ? [h('div', {}, h('h3', {}, title), ...list.map((t) => taskRow(t, time)))] : []);
   const nodes = [...group('今日やること', a.today), ...group('これから', a.upcoming)];
   if (a.undated.length) {
     nodes.push(h('details', { open: undatedOpen, id: 'undated' },
       h('summary', {}, `期限なし ${a.undated.length}件`),
       h('div', {}, ...a.undated.map((t) => taskRow(t, time)))));
   }
-  put('tasks', ...(nodes.length ? nodes : [h('p', { class: 'empty' }, 'ほかのタスクはありません。上の欄から追加できます。')]));
+  put('tasks', nodes.length ? nodes : [h('p', { class: 'empty' }, 'ほかのタスクはありません。')], morphRows);
 }
 
 function drawHabits(today) {
-  put('habits', ...(data.habits.length
+  $('habits').dataset.count = data.habits.length;
+  put('habits', data.habits.length
     ? data.habits.map((x) => {
       const s = L.habitStatus(x.log, today);
       const path = HABIT_ICONS.get(x.name);
-      return h('button', { type: 'button', 'data-act': 'habit', 'data-id': x.id, 'aria-pressed': String(s.done) },
+      return h('button', { type: 'button', 'data-act': 'habit', 'data-id': x.id, 'data-key': x.id, 'aria-pressed': String(s.done) },
         h('em', { 'aria-hidden': 'true' }, path ? icon(path) : [...x.name][0]),
         h('span', {}, x.name), h('i', {}, s.label));
     })
-    : [h('p', { class: 'empty' }, '「編集」から習慣を追加できます。')]));
+    : [h('p', { class: 'empty' }, '「編集」から習慣を追加できます。')]);
 }
+
+const press = (box, id) => {
+  for (const b of $(box).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.id === id));
+  $(box).classList.toggle('second', $(box).lastElementChild.dataset.id === id);
+};
 
 function drawPlan(time, today) {
   const date = L.addDays(today, shownDay);
-  put('planTitle', shownDay ? '明日の予定' : '今日の予定');
-  put('dayButton', shownDay ? '今日を見る' : '明日を見る');
-  put('planAllDay', ...L.allDayOn(data.events, date).map((e) =>
-    h('button', { type: 'button', 'data-act': 'event', 'data-id': e.id }, `終日：${e.title}`)));
+  text('planTitle', shownDay ? '明日の予定' : '今日の予定');
+  press('days', String(shownDay));
+  put('planAllDay', L.allDayOn(data.events, date).map((e) =>
+    h('button', { type: 'button', 'data-act': 'event', 'data-id': e.id, 'data-key': e.id }, `終日：${e.title}`)));
 
   const plan = L.layoutDay(data.events, date, time, MIN_EVENT_HEIGHT / HOUR_HEIGHT * 60);
-  const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / STANDARD_FONT);
+  const scale = fontScale();
   const hourHeight = HOUR_HEIGHT * scale;
+  const clear = LINE_CLEARANCE / HOUR_HEIGHT * 60;
   const y = (minute) => (minute / 60 - plan.fromHour) * hourHeight;
   const px = (n) => `${Math.round(n * 10) / 10}px`;
+  const labels = plan.items.length
+    ? plan.gaps.map((g) => ({ from: g.from, at: L.gapLabelAt(g, plan.nowMinute, clear), label: g.label }))
+    : [{ from: 0, at: L.gapLabelAt({ shownFrom: 600, to: 720 }, plan.nowMinute, clear), label: '予定はありません' }];
+
   const nodes = [];
   for (let hour = plan.fromHour; hour <= plan.toHour; hour++) {
-    nodes.push(h('div', { class: 'hour', 'aria-hidden': 'true', style: { top: px(y(hour * 60)) } }, h('span', {}, `${hour}:00`)));
+    const m = hour * 60;
+    // 予定や文字に重なる線は引かない
+    const covered = plan.items.some((i) => i.from < m && m < i.shownTo) || labels.some((l) => Math.abs(l.at - m) < clear);
+    nodes.push(h('div', { class: covered ? 'hour covered' : 'hour', 'aria-hidden': 'true', style: { top: px(y(m)) } }, `${hour}:00`));
   }
   let bottom = y(plan.toHour * 60);
   const entries = []; // 読み上げの順番が時刻どおりになるよう、並べてから入れる
@@ -289,7 +335,8 @@ function drawPlan(time, today) {
     bottom = Math.max(bottom, y(i.from) + height);
     const state = { past: '終了 ', on: 'いま ', future: '' }[i.state];
     entries.push([i.from, h('button', {
-      type: 'button', class: `event ${i.state}`, 'data-act': 'event', 'data-id': i.event.id,
+      type: 'button', class: `event ${i.state}${height > 1.3 * MIN_EVENT_HEIGHT * scale ? ' tall' : ''}`,
+      'data-act': 'event', 'data-id': i.event.id, 'data-key': i.event.id,
       style: {
         top: px(y(i.from)), height: px(height),
         left: `calc(var(--gutter) + (100% - var(--gutter)) * ${i.column / i.columns})`,
@@ -298,13 +345,128 @@ function drawPlan(time, today) {
     }, h('b', {}, i.event.title),
     h('span', {}, state + L.timeRange(i.event) + (i.event.place ? ` ${i.event.place}` : '')))]);
   }
-  for (const g of plan.gaps) entries.push([g.from, h('div', { class: 'gap', style: { top: px(y(g.at)) } }, g.label)]);
+  for (const l of labels) entries.push([l.from, h('div', { class: 'gap', style: { top: px(y(l.at)) } }, l.label)]);
   nodes.push(...entries.sort((a, b) => a[0] - b[0]).map(([, node]) => node));
-  if (!plan.items.length) nodes.push(h('div', { class: 'gap', style: { top: px(hourHeight * 2.5) } }, '予定はありません'));
-  if (plan.nowMinute !== null) nodes.push(h('div', { class: 'now', style: { top: px(y(plan.nowMinute)) } }));
+  if (plan.nowMinute !== null) {
+    // 進行中の予定があるときは、予定名に線を重ねず、印だけにする
+    const inside = plan.items.some((i) => i.state === 'on');
+    nodes.push(h('div', { class: inside ? 'now dot' : 'now', 'data-key': 'now', style: { top: px(y(plan.nowMinute)) } }));
+  }
   $('axis').style.setProperty('--gutter', px(AXIS_GUTTER * scale));
-  $('axis').style.height = px(bottom + 12);
-  put('axis', ...nodes);
+  $('axis').style.height = px(bottom + 8);
+  enter(put('axis', nodes).filter((n) => n.dataset.key !== 'now'));
+}
+
+// ---- ポモドーロ ----
+
+let timer;
+let timerMessage = '';
+let timerLoop;
+let audio;
+let awake = null;
+
+function loadTimer() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(TIMER);
+  } catch { /* 下で最初の状態にする */ }
+  if (saved !== null || !timer) timer = T.readTimer(saved, L.dateOf(now()));
+}
+
+function setTimer(next, message = '') {
+  timer = next;
+  timerMessage = message;
+  try {
+    localStorage.setItem(TIMER, JSON.stringify(timer));
+  } catch { /* 保存できなくても、開いている間は動く */ }
+  $('pomo').classList.remove('ended');
+  drawTimer();
+  keepAwake();
+}
+
+/** 動いている間は画面が消えないようにする。消えると終わりの音が鳴らないため */
+async function keepAwake() {
+  const want = T.isRunning(timer) && !document.hidden;
+  try {
+    if (want && !awake) {
+      awake = navigator.wakeLock.request('screen');
+      const lock = await awake;
+      lock.addEventListener('release', () => { awake = null; });
+      if (!T.isRunning(timer)) await lock.release();
+    } else if (!want && awake) {
+      await (await awake).release();
+    }
+  } catch {
+    awake = null; // 使えない環境では、そのまま動かす
+  }
+}
+
+/** 音は、画面を押したときに用意しておかないと鳴らせない */
+function prepareSound() {
+  try {
+    audio ??= new AudioContext();
+    audio.resume().catch(() => {});
+  } catch { /* 音が使えない環境では、画面だけで知らせる */ }
+}
+function chime() {
+  if (!audio) return;
+  audio.resume().catch(() => {});
+  [659, 784, 1047].forEach((frequency, i) => {
+    const at = audio.currentTime + i * 0.28;
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    tone.frequency.value = frequency;
+    volume.gain.setValueAtTime(0, at);
+    volume.gain.linearRampToValueAtTime(0.22, at + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.001, at + 1.1);
+    tone.connect(volume).connect(audio.destination);
+    tone.start(at);
+    tone.stop(at + 1.2);
+  });
+}
+
+function checkTimer() {
+  const ms = Date.now();
+  const endAt = timer.endAt ?? ms;
+  const end = L.stamp(new Date(endAt));
+  const { timer: next, ended } = T.settle(timer, ms, L.dateOf(now()), L.dateOf(end));
+  if (!ended) {
+    if (next !== timer) setTimer(next, timerMessage);
+    return;
+  }
+  const late = ms - endAt > 60000;
+  const when = late ? `${showTime(end)}に` : '';
+  setTimer(next, ended === 'focus'
+    ? `${when}集中が終わりました。${next.total / 60}分休みましょう。`
+    : `${when}休憩が終わりました。次の集中へ。`);
+  $('pomo').classList.add('ended');
+  if (!late) chime();
+}
+
+function drawTimer() {
+  const seconds = T.secondsLeft(timer, Date.now());
+  const running = T.isRunning(timer);
+  const started = seconds < timer.total;
+  const focus = timer.phase === 'focus';
+  tickDigits($('timerClock'), T.clock(seconds));
+  $('timerClock').setAttribute('aria-label', `残り${Math.floor(seconds / 60)}分${seconds % 60}秒`);
+  arc($('timerArc'), seconds / timer.total);
+  $('pomo').classList.toggle('running', running);
+  text('timerGo', running ? '一時停止' : started ? '再開' : '開始');
+  press('phases', timer.phase);
+  [...$('dots').children].forEach((dot, i) => dot.classList.toggle('on', i < T.dots(timer)));
+  $('dots').setAttribute('aria-label', `今日の集中は${timer.count}回`);
+  const doing = focus ? '集中しています。' : '休憩しています。';
+  const ready = focus ? `今日の集中は${timer.count}回。次は${timer.total / 60}分です。` : `${timer.total / 60}分の休憩です。`;
+  text('timerNote', timerMessage || (running ? doing : started ? '止めています。' : ready));
+  clearInterval(timerLoop);
+  if (running) {
+    timerLoop = setInterval(() => {
+      const left = T.secondsLeft(timer, Date.now());
+      if (!left) checkTimer();
+      else if (left !== seconds) drawTimer();
+    }, 200);
+  }
 }
 
 function importStatus(time) {
@@ -314,22 +476,31 @@ function importStatus(time) {
 }
 
 function drawNotes(time) {
-  put('importStatus', importStatus(time));
+  text('importStatus', importStatus(time));
   const remind = !isNew && L.needsExport(data.settings, time);
-  put('note', remind
+  text('note', remind
     ? `${data.settings.lastExportAt ? '最後の書き出しから' : '使い始めてから'}14日以上たちました。データを書き出しておくと安心です。`
     : '入力した内容は、この端末の中だけに保存されます。');
   $('exportHint').hidden = !remind;
   const message = saveFailed && !blocked
     ? '保存できていません。このまま閉じると、入力した内容が消えます。' : brokenNotice;
   if (message) {
-    put('alert', h('span', {}, message),
-      message === brokenNotice && !blocked ? h('button', { type: 'button', 'data-act': 'dismissAlert' }, '閉じる') : '');
+    put('alert', [h('span', {}, message),
+      message === brokenNotice && !blocked ? h('button', { type: 'button', 'data-act': 'dismissAlert' }, '閉じる') : '']);
   } else if (updateReady) {
-    put('alert', h('span', {}, '新しい版があります。入力した内容は残ります。'),
-      h('button', { type: 'button', 'data-act': 'update' }, '更新する'));
+    put('alert', [h('span', {}, '新しい版があります。入力した内容は残ります。'),
+      h('button', { type: 'button', 'data-act': 'update' }, '更新する')]);
   }
   $('alert').hidden = !message && !updateReady;
+}
+
+/** 並べ替えで場所が変わっても、選んでいたボタンを選んだままにする */
+function keepFocus(redraw) {
+  const { act, id } = document.activeElement?.dataset ?? {};
+  redraw();
+  if (act && id && document.activeElement === document.body) {
+    [...document.querySelectorAll(`[data-act="${act}"]`)].find((el) => el.dataset.id === id)?.focus({ preventScroll: true });
+  }
 }
 
 function draw() {
@@ -339,19 +510,17 @@ function draw() {
     shownDay = 0;
     lastDate = today;
   }
-  const focus = document.activeElement?.dataset ?? {};
-  const focused = focus.act && focus.id ? { act: focus.act, id: focus.id } : null;
-  drawTop(time, today);
-  drawNext(time, today);
-  drawTasks(time);
-  drawHabits(today);
-  drawPlan(time, today);
-  drawNotes(time);
-  if ($('settings').open) drawSettings();
-  if (focused && document.activeElement === document.body) {
-    [...document.querySelectorAll(`[data-act="${focused.act}"]`)]
-      .find((el) => el.dataset.id === focused.id)?.focus({ preventScroll: true });
-  }
+  setColumns();
+  setAccent(data.settings.accent);
+  keepFocus(() => {
+    drawTop(time, today);
+    drawTasks(time);
+    drawHabits(today);
+    drawPlan(time, today);
+    drawNotes(time);
+    checkTimer();
+    if ($('settings').open) drawSettings();
+  });
 }
 
 // ---- 入力の画面 ----
@@ -501,12 +670,45 @@ function confirmWith(title, body, ok, action) {
 let persistState = '確認中';
 const showTime = (s) => `${L.monthDay(L.dateOf(s))} ${L.timeOf(s).replace(/^0/, '')}`;
 
+/** 色の見本。「自由に」は、端末の色を選ぶ画面を開く */
+function makeColors() {
+  const swatch = (color) => {
+    const face = h('i', {}, icon(ICONS.check));
+    if (color) face.style.background = color;
+    return face;
+  };
+  const free = h('input', { type: 'color', id: 'freeColor', 'aria-label': '自由に色を選ぶ' });
+  let wait;
+  free.addEventListener('input', () => {
+    setAccent(free.value);
+    clearTimeout(wait); // 選んでいる間は続けて届くので、落ち着いてから保存する
+    wait = setTimeout(() => chooseColor(free.value), 300);
+  });
+  $('colors').replaceChildren(
+    ...COLORS.map(([name, color]) => h('button', { type: 'button', class: 'color', 'data-act': 'color', 'data-id': color }, swatch(color), name)),
+    h('label', { class: 'color free' }, swatch(), '自由に', free),
+  );
+}
+function chooseColor(color) {
+  if (isColor(color)) change((d) => { d.settings.accent = color; });
+}
+function drawColors() {
+  const { accent } = data.settings;
+  const listed = COLORS.some(([, color]) => color === accent);
+  for (const b of $('colors').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.id === accent));
+  const free = $('colors').querySelector('.free');
+  free.classList.toggle('on', !listed);
+  free.querySelector('i').style.background = listed ? '' : L.readableAccent(accent);
+  if (document.activeElement !== $('freeColor')) $('freeColor').value = accent;
+}
+
 function drawSettings() {
-  put('setHabits', data.habits.map((x) => x.name).join('、') || 'なし');
-  put('setExam', data.exam ? `${data.exam.name} ${L.monthDay(data.exam.date)}` : 'なし');
-  put('setImport', importStatus(now()));
-  put('setExport', `最後に書き出した日：${data.settings.lastExportAt ? showTime(data.settings.lastExportAt) : 'まだありません'}`);
-  put('setPersist', `保存領域の保護：${persistState}`);
+  drawColors();
+  text('setHabits', data.habits.map((x) => x.name).join('、') || 'なし');
+  text('setExam', data.exam ? `${data.exam.name} ${L.monthDay(data.exam.date)}` : 'なし');
+  text('setImport', importStatus(now()));
+  text('setExport', `最後に書き出した日：${data.settings.lastExportAt ? showTime(data.settings.lastExportAt) : 'まだありません'}`);
+  text('setPersist', `保存領域の保護：${persistState}`);
   $('brokenBox').hidden = !brokenKeys().length;
 }
 
@@ -643,12 +845,18 @@ async function importClipboard() {
 
 const find = (list, id) => list.find((x) => x.id === id);
 const actions = {
-  check(id) {
+  check(id, button) {
     const task = find(data.tasks, id);
     if (!task) return;
     const finish = !task.completedOn;
     const message = !finish ? '未完了に戻しました'
       : task.source === 'import' ? '完了しました。リマインダーでも完了にしてください' : '完了しました';
+    releaseTasks();
+    if (finish && !isCalm()) {
+      button.setAttribute('aria-pressed', 'true');
+      button.parentElement.classList.add('done');
+      holdTasks();
+    }
     change((d) => {
       const target = find(d.tasks, id);
       if (target) target.completedOn = finish ? L.dateOf(now()) : null;
@@ -668,7 +876,14 @@ const actions = {
   update: () => location.reload(),
   dismissAlert: () => { brokenNotice = ''; draw(); },
   addEvent: () => editEvent(),
-  day: () => { shownDay = shownDay ? 0 : 1; draw(); },
+  day: (id) => { shownDay = Number(id); draw(); },
+  timer() {
+    prepareSound();
+    setTimer((T.isRunning(timer) ? T.pause : T.start)(timer, Date.now()));
+  },
+  timerReset: () => setTimer(T.choose(timer, timer.phase)),
+  phase: (id) => setTimer(T.choose(timer, id)),
+  color: chooseColor,
   habits: editHabits,
   exam: editExam,
   settings: openSettings,
@@ -686,10 +901,16 @@ const actions = {
   readLoadText: () => loadFrom($('loadText').value),
 };
 
-document.addEventListener('click', ({ target }) => {
+document.addEventListener('click', (e) => {
+  const { target } = e;
+  if (target === $('settings')) { // 設定の外側を押したら閉じる
+    const box = target.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) target.close();
+    return;
+  }
   const button = target.closest('button');
   if (!button) return;
-  if (button.dataset.act) actions[button.dataset.act](button.dataset.id);
+  if (button.dataset.act) actions[button.dataset.act](button.dataset.id, button);
   else if (button.dataset.clear) $(button.dataset.clear).value = '';
   else if ('close' in button.dataset) button.closest('dialog').close();
 });
@@ -731,6 +952,7 @@ $('undo').addEventListener('click', () => {
   data = undoTo;
   save();
   hideToast();
+  releaseTasks();
   draw();
 });
 // 画面を閉じるとき、その中に置いた「元に戻す」が一緒に隠れないようにする
@@ -747,15 +969,20 @@ function tick() {
   draw();
   setTimeout(tick, 60000 - Date.now() % 60000 + 50);
 }
-const refresh = () => { syncFromStorage(); draw(); };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+const refresh = () => { syncFromStorage(); loadTimer(); draw(); drawTimer(); keepAwake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? keepAwake() : refresh()));
 addEventListener('storage', refresh);
+addEventListener('resize', () => {
+  const { cols } = document.documentElement.dataset;
+  setColumns();
+  if (cols !== document.documentElement.dataset.cols) draw();
+});
 
 function showIntro() {
   const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const lines = standalone ? [
-    '予定は「予定を追加」、タスクは「今日のタスクを追加」から入れます。どちらも下へ送ったところにあります。',
-    '右上の「試験日を設定」で、試験までの日数が出ます。カレンダーとリマインダーは「取り込む」で読み込めます。',
+    '予定は「今日の予定」の「追加」、タスクは「今日のタスクを追加」から入れます。',
+    '右上の「試験日を設定」で、試験までの日数が出ます。カレンダーとリマインダーは「取り込む」で読み込めます。色は右上の丸いボタンの設定で変えられます。',
     '入力した内容は、このiPadの中だけに保存されます。ときどき「設定」から書き出しておくと安心です。',
   ] : [
     'いまはSafariの中で開いています。Safariとホーム画面のアプリでは、保存場所が別です。',
@@ -775,7 +1002,14 @@ function showIntro() {
 }
 
 readStorage();
+loadTimer();
+makeColors();
 tick();
+drawTimer();
+keepAwake();
+setGlass($('app'), $('scene'));
+// 最初の色は動かさずに出し、その後の変更だけをなめらかに変える
+requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('ready')));
 if (isNew) showIntro();
 
 try {

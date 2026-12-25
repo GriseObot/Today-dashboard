@@ -1,9 +1,10 @@
-// 版：段階4-1
+// 版：段階5-1
 // 保存データの形と検査。画面にも保存領域にも触れない。
 
 export const VERSION = 1;
 export const MAX_HABITS = 5;
 export const MAX_HABIT_NAME = 6;
+export const DEFAULT_ACCENT = '#7df0a6';
 
 export const newId = () => crypto.randomUUID();
 
@@ -14,7 +15,7 @@ export const emptyData = (now) => ({
   habits: ['水分', '運動', '復習', '早寝'].map((name) => ({ id: newId(), name, log: [] })),
   exam: null,
   settings: {
-    lastImportAt: null, lastExportAt: null, createdAt: now,
+    lastImportAt: null, lastExportAt: null, createdAt: now, accent: DEFAULT_ACCENT,
   },
 });
 
@@ -26,6 +27,8 @@ export const isDate = (s) => {
 export const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 export const isStamp = (s) =>
   typeof s === 'string' && s.length === 16 && s[10] === 'T' && isDate(s.slice(0, 10)) && isTime(s.slice(11));
+
+export const isColor = (s) => typeof s === 'string' && /^#[0-9a-f]{6}$/.test(s);
 
 export class DataError extends Error {}
 
@@ -99,6 +102,7 @@ export function readData(raw, now) {
       lastImportAt: optional(s.lastImportAt, isStamp, '取り込んだ日時が正しくありません'),
       lastExportAt: optional(s.lastExportAt, isStamp, '書き出した日時が正しくありません'),
       createdAt: optional(s.createdAt, isStamp, '使い始めた日時が正しくありません') ?? now,
+      accent: isColor(s.accent) ? s.accent : DEFAULT_ACCENT, // 色だけのために全部を断らない
     },
   };
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../docs/logic.js';
-import { emptyData, parseData, DataError } from '../docs/data.js';
+import { DEFAULT_ACCENT, emptyData, parseData, DataError } from '../docs/data.js';
 
 const NOW = '2026-12-25T20:20';
 const TODAY = '2026-12-25';
@@ -18,7 +18,7 @@ test('ローカル時刻の文字列を作る', () => {
 
 test('21:00開始の予定まで40分', () => {
   const r = L.nextEvent([ev(`${TODAY}T21:00`, `${TODAY}T22:00`)], NOW);
-  assert.deepEqual([r.label, r.value], ['次の予定まで', '40分']);
+  assert.deepEqual([r.head, r.value, r.minutes, r.note], ['次の予定まで', '40分', 40, '21:00から']);
   assert.equal(L.duration(80), '1時間20分');
   assert.equal(L.duration(120), '2時間');
 });
@@ -26,22 +26,12 @@ test('21:00開始の予定まで40分', () => {
 test('今日になければ明日、その先は日付、14日を超えたらなし', () => {
   const on = (d) => L.nextEvent([ev(`${d}T10:00`, `${d}T11:00`)], NOW)?.value;
   assert.equal(on('2026-12-26'), '明日 10:00');
+  const tomorrow = L.nextEvent([ev('2026-12-26T10:00', '2026-12-26T11:00')], NOW);
+  assert.deepEqual([tomorrow.head, tomorrow.big, tomorrow.note, tomorrow.minutes], ['次の予定は', '10:00', '明日', null]);
   assert.equal(on('2026-12-28'), '12月28日');
   assert.equal(on('2027-01-08'), '1月8日');
   assert.equal(on('2027-01-09'), undefined);
   assert.equal(L.nextEvent([ev(`${TODAY}T21:00`, `${TODAY}T22:00`, { allDay: true })], NOW), null);
-});
-
-test('そのあとの予定は、進行中と次の後を合わせて3件まで', () => {
-  const list = [
-    ev('2026-12-26T10:00', '2026-12-26T11:00', { title: 'C' }),
-    ev(`${TODAY}T20:00`, `${TODAY}T20:30`, { title: 'A' }),
-    ev(`${TODAY}T21:00`, `${TODAY}T22:00`, { title: '次' }),
-    ev(`${TODAY}T22:00`, `${TODAY}T23:00`, { title: 'B' }),
-    ev('2026-12-27T10:00', '2026-12-27T11:00', { title: 'D' }),
-  ];
-  assert.deepEqual(L.laterEvents(list, NOW).map((x) => [x.when, x.event.title]),
-    [['いま', 'A'], ['22:00', 'B'], ['明日 10:00', 'C']]);
 });
 
 test('最優先の3つと繰り上がり', () => {
@@ -118,6 +108,22 @@ test('時間軸：空き、範囲、重なり、日またぎ', () => {
   assert.deepEqual([gap('10:44'), gap('10:45')], [0, 1]);
 });
 
+test('「空き」の文字は、時刻の線と現在時刻の線を避ける', () => {
+  const at = (from, to, now) => L.gapLabelAt({ shownFrom: from, to }, now, 15);
+  assert.equal(at(630, 780, null), 690);
+  assert.equal(at(900, 990, 950), 930);
+  for (let now = 900; now <= 990; now++) assert.ok(Math.abs(at(900, 990, now) - now) >= 15, String(now));
+  assert.equal(at(585, 630, null), 607.5);
+});
+
+test('選んだ色は、暗い背景で読める明るさになる', () => {
+  assert.equal(L.readableAccent('#7df0a6'), '#7df0a6');
+  for (const c of ['#000000', '#102080', '#ff0000', '#0000ff', '#333333', '#ffffff']) {
+    assert.match(L.readableAccent(c), /^#[0-9a-f]{6}$/);
+    assert.ok(L.luminance(L.readableAccent(c)) >= 0.58, c);
+  }
+});
+
 test('終日の予定は、0:00終わりでも最終日を数えすぎない', () => {
   const list = [ev(`${TODAY}T00:00`, '2026-12-26T00:00', { allDay: true })];
   assert.equal(L.allDayOn(list, TODAY).length, 1);
@@ -145,7 +151,10 @@ test('古いデータは初期値で補い、壊れたデータは断る', () =>
   assert.equal(old.settings.createdAt, NOW);
   const before = emptyData(NOW);
   Object.assign(before.settings, { placeName: null, latitude: null, longitude: null });
-  assert.deepEqual(Object.keys(parseData(JSON.stringify(before), NOW).settings), ['lastImportAt', 'lastExportAt', 'createdAt']);
+  assert.deepEqual(Object.keys(parseData(JSON.stringify(before), NOW).settings), ['lastImportAt', 'lastExportAt', 'createdAt', 'accent']);
+  assert.equal(old.settings.accent, DEFAULT_ACCENT);
+  before.settings.accent = 'red;}';
+  assert.equal(parseData(JSON.stringify(before), NOW).settings.accent, DEFAULT_ACCENT);
   const bad = (change) => {
     const d = emptyData(NOW);
     change(d);

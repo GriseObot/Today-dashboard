@@ -1,4 +1,4 @@
-// 版：段階4-1
+// 版：段階5-1
 // 計算だけを行う。画面にも保存領域にも触れない。
 // 日時はタイムゾーンなしのローカル時刻 'YYYY-MM-DDTHH:MM' で扱い、「現在」は引数で受け取る。
 
@@ -63,32 +63,26 @@ export const allDayOn = (events, date) =>
 
 const upcoming = (events, now) => timed(events).filter((e) => e.start > now);
 
+/** headは見出しの文、valueは大きく出す部分。minutesは今日の予定までの分数で、今日でなければnull */
 export function nextEvent(events, now) {
   const today = dateOf(now);
   const event = upcoming(events, now)[0];
   if (!event || dateOf(event.start) > addDays(today, LOOKAHEAD_DAYS)) return null;
-  if (dateOf(event.start) === today) {
-    return { event, label: '次の予定まで', value: duration(minutesBetween(now, event.start)) };
+  const date = dateOf(event.start);
+  const time = timeOf(event.start);
+  if (date === today) {
+    const minutes = minutesBetween(now, event.start);
+    return { event, minutes, head: '次の予定まで', value: duration(minutes), big: duration(minutes), note: `${time}から` };
   }
-  const tomorrow = daysBetween(today, dateOf(event.start)) === 1;
+  const tomorrow = daysBetween(today, date) === 1;
   return {
     event,
-    label: '次の予定',
-    value: tomorrow ? `明日 ${timeOf(event.start)}` : monthDay(dateOf(event.start)),
+    minutes: null,
+    head: '次の予定は',
+    value: tomorrow ? `明日 ${time}` : monthDay(date),
+    big: tomorrow ? time : monthDay(date),
+    note: tomorrow ? '明日' : `${time}から`,
   };
-}
-
-export function laterEvents(events, now) {
-  const today = dateOf(now);
-  const next = nextEvent(events, now);
-  const after = next ? upcoming(events, now).slice(1) : [];
-  return [
-    ...ongoingEvents(events, now).map((event) => ({ event, when: 'いま' })),
-    ...after.map((event) => {
-      const date = dateOf(event.start);
-      return { event, when: (date === today ? '' : relativeDay(date, today) + ' ') + timeOf(event.start) };
-    }),
-  ].slice(0, 3);
 }
 
 /**
@@ -128,7 +122,7 @@ export function layoutDay(events, date, now, minMinutes = 0) {
       gaps.push({
         from: busyUntil,
         to: item.from,
-        at: (Math.min(shownUntil, item.from) + item.from) / 2,
+        shownFrom: Math.min(shownUntil, item.from),
         label: `空き ${duration(item.from - busyUntil)}`,
       });
     }
@@ -149,6 +143,41 @@ export function layoutDay(events, date, now, minMinutes = 0) {
     items,
     gaps,
   };
+}
+
+/**
+ * 「空き」の文字を置く時刻(分)。時刻の線は毎正時に通るので「n時30分」を選び、
+ * 現在時刻の線からもclear分は離す。
+ */
+export function gapLabelAt(gap, nowMinute, clear) {
+  const middle = (gap.shownFrom + gap.to) / 2;
+  const far = (m) => nowMinute === null || Math.abs(m - nowMinute) >= clear;
+  const spots = [];
+  for (let m = Math.ceil((gap.shownFrom - 20) / 60) * 60 + 30; m <= gap.to - 10; m += 60) {
+    if (m >= gap.shownFrom + 10 && far(m)) spots.push(m);
+  }
+  if (spots.length) return spots.reduce((a, b) => (Math.abs(b - middle) < Math.abs(a - middle) ? b : a));
+  if (far(middle)) return middle;
+  return middle < nowMinute ? nowMinute - clear : nowMinute + clear;
+}
+
+// ---- 色 ----
+
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+export const luminance = (hex) => channels(hex)
+  .map((v) => v / 255)
+  .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const toHex = (rgb) => `#${rgb.map((v) => p2(Math.round(v).toString(16))).join('')}`;
+
+/** 暗い背景でも読める明るさにそろえる。まず鮮やかさを上げ、足りなければ白を混ぜる */
+export function readableAccent(hex) {
+  const enough = (rgb) => luminance(toHex(rgb)) >= 0.58;
+  let rgb = channels(hex);
+  const top = Math.max(...rgb);
+  if (!enough(rgb) && top) rgb = rgb.map((v) => (v * 255) / top);
+  while (!enough(rgb)) rgb = rgb.map((v) => v + (255 - v) * 0.05 + 0.1).map((v) => Math.min(255, v));
+  return toHex(rgb);
 }
 
 // ---- タスク ----
